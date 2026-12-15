@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OVERCLOCK 2027 — Team XERO 4-Board Circuit & Multi-Target Room Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: 'Inter', system-ui, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    canvas { display: block; }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-5">
+  <div class="mx-auto max-w-[1440px] space-y-4">
+
+    <!-- Header & Controls -->
+    <header class="rounded-2xl border border-slate-800 bg-slate-900/95 p-4 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="mono rounded bg-cyan-500/15 px-2 py-0.5 text-[11px] font-bold text-cyan-400">OVERCLOCK 2027 // TEAM XERO · 4-BOARD INTERACTIVE SIMULATOR</span>
+            <span class="mono rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400">3x ESP32-C6 (GPIO6/7 UART1) + ESP32-S3 HUB + N4 LD2410B</span>
+            <span class="mono rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">5V/2A+ RAILS | 32B CRC-16 ESP-NOW TDMA | MODEL B</span>
+          </div>
+          <h1 class="mt-1 text-lg font-extrabold text-white">4-Board Circuit + 4x4 Joseph EKF &amp; Multi-Target Room Simulator</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="../" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">Project Home</a>
+          <a href="index.html" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">← Main 2D EKF Simulator</a>
+          <a id="wokwi-live-btn" href="https://wokwi.com/projects/483407806054626305" target="_blank" rel="noopener" class="rounded-xl border border-cyan-500/50 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-500/25 transition">Open Live Wokwi Simulation (Saved) ↗</a>
+          <button onclick="exportCompositePng()" class="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition">Export Screenshot PNG</button>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="mt-4 grid grid-cols-1 gap-3 border-t border-slate-800 pt-3 md:grid-cols-12 md:items-end">
+        <div class="md:col-span-4">
+          <label for="scenario-select" class="mono block text-[11px] font-bold uppercase text-cyan-400">Simulation Scenario (Software Filter + Fault Model)</label>
+          <select id="scenario-select" onchange="setScenario(this.value)" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white">
+            <option value="normal">1. Normal: 2 Crossing People + 1 Seated Occupant (L2 + N4)</option>
+            <option value="single_walk">2. Single Person Walking (1 Track)</option>
+            <option value="three_targets">3. Three Simultaneous People (Max Tracks = 3)</option>
+            <option value="stop_and_go">4. Person Stopping (Doppler 0 -> N4 Static Hold)</option>
+            <option value="static_hold">5. Person Sitting Motionless (N4 LD2410B Hold)</option>
+            <option value="fault_crowd">6. Hallway / Exterior Traffic (y &gt; 5m Geofence Mask)</option>
+            <option value="fault_n2">7. N2 Failure (NE Occluded -> N1+N3 Handover)</option>
+            <option value="fault_n3">8. N3 Failure (W-Mid Dropout -> N1+N2 Handover)</option>
+            <option value="fault_dual">9. Two-Node Failure (N2+N3 Off -> Single N1)</option>
+            <option value="fault_n4">10. N4 LD2410B Sensor Fault (UART Silence)</option>
+            <option value="node_reboot">11. Node Reboot &amp; Seq Reset Recovery (N2 Drops 2-5s)</option>
+            <option value="pkt_corrupt">12. Packet Corruption (CRC-16 Bit-Flip Rejection)</option>
+            <option value="stale_telem">13. Stale Telemetry (&gt;500ms Sample Age Rejection)</option>
+            <option value="relay_decay">14. Relay Activation &amp; Delayed Deactivation (Sensor + 2s Hold)</option>
+          </select>
+        </div>
+        <div class="md:col-span-5 flex flex-wrap gap-2 items-center">
+          <button id="btn-n2-fault" onclick="toggleN2Fault()" class="mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-amber-300 hover:bg-slate-800 transition">
+            N2 Fault: OFF
+          </button>
+          <button id="btn-n3-fault" onclick="toggleN3Fault()" class="mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-slate-800 transition">
+            N3 Fault: OFF
+          </button>
+          <button id="btn-n4-fault" onclick="toggleN4Fault()" class="mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-violet-300 hover:bg-slate-800 transition">
+            N4 Sensor: OK
+          </button>
+          <button id="btn-n4-seated" onclick="toggleSeatedTarget()" class="mono rounded-xl border border-violet-500/60 bg-violet-500/20 px-2.5 py-2 text-[11px] font-bold text-violet-200 hover:bg-violet-500/30 transition">
+            Seated (N4): PRESENT
+          </button>
+          <button id="btn-intf" onclick="toggleInterference()" class="mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-rose-300 hover:bg-slate-800 transition">
+            Overlap Noise (Conceptual): OFF
+          </button>
+          <select id="n4-hold-select" onchange="setN4SensorHold(parseFloat(this.value))" class="mono rounded-xl border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-slate-200">
+            <option value="0">N4 Sensor Hold: 0s (+2s Hub = 2s)</option>
+            <option value="2">N4 Sensor Hold: 2s (+2s Hub = 4s)</option>
+            <option value="5" selected>N4 Sensor Hold: 5s (+2s Hub = 7s)</option>
+            <option value="8">N4 Sensor Hold: 8s (+2s Hub = 10s)</option>
+          </select>
+        </div>
+        <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+          <button id="btn-play" onclick="toggleRun()" class="rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition">Pause</button>
+          <button onclick="resetSim()" class="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition">Reset</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Interactive Circuit + Room Workbench Canvas -->
+    <div class="rounded-2xl border border-slate-800 bg-slate-950 p-2 shadow-2xl overflow-hidden">
+      <canvas id="bench-canvas" width="1360" height="760" class="w-full h-auto cursor-crosshair rounded-xl"></canvas>
+    </div>
+
+    <!-- Bottom Telemetry: Live Error Plot + Serial Monitor / 32B Wire Capture -->
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div class="lg:col-span-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="mono text-xs font-bold uppercase text-cyan-400">Live 2D Simulation Error (Mesh NN+EKF vs Single Radar)</h2>
+          <div class="mono flex flex-wrap gap-3 text-xs">
+            <span>T1 EKF: <strong id="kpi-ekf" class="text-cyan-300">0.000 m</strong></span>
+            <span>T2 EKF: <strong id="kpi-t2" class="text-sky-300">0.000 m</strong></span>
+            <span>Single: <strong id="kpi-single" class="text-amber-300">0.000 m</strong></span>
+            <span>ID-Switch: <strong id="kpi-idsw" class="text-rose-300">0</strong></span>
+          </div>
+        </div>
+        <canvas id="err-canvas" width="640" height="220" class="w-full h-auto rounded-xl border border-slate-800 bg-slate-950"></canvas>
+      </div>
+
+      <div class="lg:col-span-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl flex flex-col">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="mono text-xs font-bold uppercase text-emerald-400">ESP32-S3 Serial Monitor &amp; 32B ESP-NOW Wire Capture</h2>
+          <span id="kpi-status" class="mono rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300">ND:3 OK | ZONE RELAY ON</span>
+        </div>
+        <pre id="serial-log" class="mono flex-1 max-h-[220px] overflow-auto rounded-xl border border-slate-800 bg-black p-3 text-[11px] text-emerald-300 leading-snug"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // OVERCLOCK 2027: CANONICAL CONFIG, 32B CRC-16 PACKET, 4x4 JOSEPH EKF
+    // Mirrors config/mesh_config.json & firmware_hub_s3/include/radar_protocol.hpp 1:1
+    // =========================================================================
+    // BEGIN_CANONICAL_CONFIG (auto-synced from config/mesh_config.json)
+    const CANON_CONFIG = {
+      roomLenM: 5.0,
+      geofenceMin: 0.05,
+      geofenceMax: 4.95,
+      protoVersion: 2,
+      tdmaSuperframeMs: 40,
+      tdmaSlotWidthMs: 8,
+      tdmaGuardStartMs: 32,
+      nodeWatchdogMs: 250,
+      ld2410DefaultHoldS: 5.0,
+      occupancyHoldOffMs: 2000,
+      maxTracks: 3,
+      ekf: {
+        p0Pos: 0.25,
+        p0Vel: 0.5,
+        qPosRate: 0.2,
+        qVelRate: 0.8,
+        velDampPer100ms: 0.94,
+        rVarDefault: 0.085,
+        sigmaRM: 0.24,
+        sigmaThetaDeg: 4.8,
+        dropoutProb: 0.05,
+        clutterProb: 0.03,
+        chi2Gate: 9.21,
+        maxJumpM: 1.35,
+        confirmHits: 2,
+        trackTimeoutSteps: 15
+      },
+      nodes: {
+      1: { id: 1, name: 'N1', model: 'HLK-LD2450', x: 0.0, y: 5.0, boreDeg: -50.0, bore: -50.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#38bdf8', slotMs: 4, label: 'N1 NW(0,5) -50d' },
+      2: { id: 2, name: 'N2', model: 'HLK-LD2450', x: 5.0, y: 5.0, boreDeg: -130.0, bore: -130.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#fbbf24', slotMs: 14, label: 'N2 NE(5,5) -130d' },
+      3: { id: 3, name: 'N3', model: 'HLK-LD2450', x: 0.0, y: 2.5, boreDeg: 0.0, bore: 0.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#34d399', slotMs: 24, label: 'N3 W-Mid(0,2.5) 0d' },
+      4: { id: 4, name: 'N4', model: 'HLK-LD2410B', x: 2.5, y: 5.0, boreDeg: -90.0, bore: -90.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 5.0, color: '#a78bfa', slotMs: 0, label: 'N4 N-Mid(2.5,5) -90d', gateStep: 0.75 }
+      }
+    };
+    // END_CANONICAL_CONFIG
+
+    const ROOM_NODES = CANON_CONFIG.nodes;
+    const GEOFENCE_MIN = CANON_CONFIG.geofenceMin;
+    const GEOFENCE_MAX = CANON_CONFIG.geofenceMax;
+
+    function isInsideRoomGeofence(rx, ry) {
+      return rx >= GEOFENCE_MIN && rx <= GEOFENCE_MAX && ry >= GEOFENCE_MIN && ry <= GEOFENCE_MAX;
+    }
+
+    function wrapAngle(a) {
+      let x = (a + Math.PI) % (2 * Math.PI);
+      if (x < 0) x += 2 * Math.PI;
+      return x - Math.PI;
+    }
+
+    function encodeSigned15Bit(valInt) {
+      const mag = Math.min(32767, Math.round(Math.abs(valInt)));
+      const lo = mag & 0xFF;
+      const hi = ((mag >> 8) & 0x7F) | (valInt >= 0 ? 0x80 : 0x00);
+      return [lo, hi];
+    }
+
+    function encodeLD2450Frame(targets) {
+      const buf = new Uint8Array(30);
+      buf[0] = 0xAA; buf[1] = 0xFF; buf[2] = 0x03; buf[3] = 0x00;
+      for (let i = 0; i < Math.min(3, targets.length); i++) {
+        const off = 4 + i * 8;
+        const [xLo, xHi] = encodeSigned15Bit(Math.round(targets[i].x * 1000));
+        const [yLo, yHi] = encodeSigned15Bit(Math.round(targets[i].y * 1000));
+        const [vLo, vHi] = encodeSigned15Bit(Math.round(targets[i].vCms || 0));
+        buf[off] = xLo; buf[off + 1] = xHi;
+        buf[off + 2] = yLo; buf[off + 3] = yHi;
+        buf[off + 4] = vLo; buf[off + 5] = vHi;
+        buf[off + 6] = 0x2C; buf[off + 7] = 0x01;
+      }
+      buf[28] = 0x55; buf[29] = 0xCC;
+      return buf;
+    }
+
+    function parseLD2450Frame(buf) {
+      if (buf[0] !== 0xAA || buf[1] !== 0xFF || buf[2] !== 0x03 || buf[3] !== 0x00) return [];
+      if (buf[28] !== 0x55 || buf[29] !== 0xCC) return [];
+      const out = [];
+      for (let t = 0; t < 3; t++) {
+        const off = 4 + t * 8;
+        let rx = buf[off] | ((buf[off + 1] & 0x7F) << 8);
+        if ((buf[off + 1] & 0x80) === 0) rx = -rx;
+        let ry = buf[off + 2] | ((buf[off + 3] & 0x7F) << 8);
+        if ((buf[off + 3] & 0x80) === 0) ry = -ry;
+        let rv = buf[off + 4] | ((buf[off + 5] & 0x7F) << 8);
+        if ((buf[off + 5] & 0x80) === 0) rv = -rv;
+        const dr = buf[off + 6] | (buf[off + 7] << 8);
+        const xm = rx / 1000.0, ym = ry / 1000.0;
+        if (dr > 0 && ym > 0.1 && ym <= 6.0) out.push({ x: xm, y: ym, vCms: rv });
+      }
+      return out;
+    }
+
+    function encodeLD2410BFrame(state, movCm, movEng, statCm, statEng, detCm) {
+      const ab = new ArrayBuffer(23);
+      const dv = new DataView(ab);
+      const u8 = new Uint8Array(ab);
+      u8[0] = 0xF4; u8[1] = 0xF3; u8[2] = 0xF2; u8[3] = 0xF1;
+      dv.setUint16(4, 13, true);
+      u8[6] = 0x02; u8[7] = 0xAA; u8[8] = state & 0x03;
+      dv.setUint16(9, movCm, true); u8[11] = movEng;
+      dv.setUint16(12, statCm, true); u8[14] = statEng;
+      dv.setUint16(15, detCm, true);
+      u8[17] = 0x55; u8[18] = 0x00;
+      u8[19] = 0xF8; u8[20] = 0xF7; u8[21] = 0xF6; u8[22] = 0xF5;
+      return u8;
+    }
+
+    function parseLD2410BFrame(u8) {
+      if (u8.length < 23 || u8[0] !== 0xF4 || u8[1] !== 0xF3 || u8[2] !== 0xF2 || u8[3] !== 0xF1) return null;
+      const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      const plen = dv.getUint16(4, true);
+      if (plen < 13 || plen + 10 !== u8.length) return null;
+      const tail = 6 + plen;
+      if (u8[tail] !== 0xF8 || u8[tail + 1] !== 0xF7 || u8[tail + 2] !== 0xF6 || u8[tail + 3] !== 0xF5) return null;
+      if ((u8[6] !== 0x01 && u8[6] !== 0x02) || u8[7] !== 0xAA || u8[tail - 2] !== 0x55 || u8[tail - 1] !== 0x00) return null;
+      const state = u8[8];
+      const movDistCm = dv.getUint16(9, true);
+      const statDistCm = dv.getUint16(12, true);
+      const detDistCm = dv.getUint16(15, true);
+      const movOk = Boolean((state & 0x01) && ((movDistCm > 0) ? (movDistCm <= 500) : (detDistCm > 0 && detDistCm <= 500)));
+      const statOk = Boolean((state & 0x02) && ((statDistCm > 0) ? (statDistCm <= 500) : (detDistCm > 0 && detDistCm <= 500)));
+      return {
+        state,
+        movDistCm,
+        statDistCm,
+        detDistCm,
+        roomHold: Boolean((state & 0x03) && (movOk || statOk))
+      };
+    }
+
+    function calcCrc16Ccitt(u8, len) {
+      let crc = 0xFFFF;
+      for (let i = 0; i < len; i++) {
+        crc ^= (u8[i] << 8);
+        for (let b = 0; b < 8; b++) {
+          crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+        }
+      }
+      return crc;
+    }
+
+    // Explicit 32-byte packed RadarNodePacket serialization (full 32B hex + CRC-16/CCITT-FALSE)
+    function packRadarNodePacket32(nodeId, dets, ageMs, seq, txMs, flags = 0x03) {
+      const ab = new ArrayBuffer(32);
+      const dv = new DataView(ab);
+      const u8 = new Uint8Array(ab);
+      dv.setUint8(0, CANON_CONFIG.protoVersion);
+      dv.setUint8(1, nodeId);
+      dv.setUint8(2, Math.min(3, dets.length));
+      dv.setUint8(3, flags);
+      for (let i = 0; i < 3; i++) {
+        const xm = i < dets.length ? Math.round(dets[i].x * 1000) : 0;
+        const ym = i < dets.length ? Math.round(dets[i].y * 1000) : 0;
+        const vc = i < dets.length ? Math.round(dets[i].vCms || 0) : 0;
+        dv.setInt16(4 + i * 2, xm, true);
+        dv.setInt16(10 + i * 2, ym, true);
+        dv.setInt16(16 + i * 2, vc, true);
+      }
+      dv.setUint16(22, Math.min(65535, Math.max(0, Math.round(ageMs))), true);
+      dv.setUint32(24, seq >>> 0, true);
+      dv.setUint16(28, txMs & 0xFFFF, true);
+      const crc16 = calcCrc16Ccitt(u8, 30);
+      dv.setUint16(30, crc16, true);
+      return u8;
+    }
+
+    function unpackRadarNodePacket32(u8) {
+      if (u8.length !== 32) return null;
+      const dv = new DataView(u8.buffer, u8.byteOffset, 32);
+      const expectedCrc = calcCrc16Ccitt(u8, 30);
+      const crc16 = dv.getUint16(30, true);
+      if (crc16 !== expectedCrc) return null;
+      const count = Math.min(3, dv.getUint8(2));
+      const targets = [];
+      for (let i = 0; i < count; i++) {
+        targets.push({
+          x: dv.getInt16(4 + i * 2, true) / 1000.0,
+          y: dv.getInt16(10 + i * 2, true) / 1000.0,
+          vCms: dv.getInt16(16 + i * 2, true)
+        });
+      }
+      return {
+        protoVer: dv.getUint8(0),
+        nodeId: dv.getUint8(1),
+        targetCount: count,
+        flags: dv.getUint8(3),
+        targets,
+        sampleAgeMs: dv.getUint16(22, true),
+        seq: dv.getUint32(24, true),
+        txMs: dv.getUint16(28, true),
+        crc16
+      };
+    }
+
+    function packetToFull32Hex(u8) {
+      return Array.from(u8.slice(0, 32)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function worldToLocal(nid, rx, ry) {
+      const c = ROOM_NODES[nid];
+      const dx = rx - c.x, dy = ry - c.y;
+      const cs = Math.cos(c.bore), sn = Math.sin(c.bore);
+      return { x: dx * sn - dy * cs, y: dx * cs + dy * sn };
+    }
+
+    function localToRoom(nid, xl, yl) {
+      const c = ROOM_NODES[nid];
+      const cs = Math.cos(c.bore), sn = Math.sin(c.bore);
+      return { x: c.x + yl * cs + xl * sn, y: c.y + yl * sn - xl * cs };
+    }
+
+    function computePolarCartesianR(nid, rx, ry, sigmaR = CANON_CONFIG.ekf.sigmaRM, sigmaThetaDeg = CANON_CONFIG.ekf.sigmaThetaDeg) {
+      const n = ROOM_NODES[nid];
+      if (!n) {
+        const rv = CANON_CONFIG.ekf.rVarDefault;
+        return [[rv, 0], [0, rv]];
+      }
+      const dx = rx - n.x, dy = ry - n.y;
+      const r = Math.max(0.2, Math.hypot(dx, dy));
+      const th = Math.atan2(dy, dx);
+      const ca = Math.cos(th), sa = Math.sin(th);
+      const sigmaTh = sigmaThetaDeg * Math.PI / 180.0;
+      const vr = sigmaR * sigmaR, vt = Math.pow(r * sigmaTh, 2);
+      const r01 = (vr - vt) * ca * sa;
+      return [[vr * ca * ca + vt * sa * sa, r01], [r01, vr * sa * sa + vt * ca * ca]];
+    }
+
+    function gaussNoise(sigma) {
+      const u = Math.max(1e-7, Math.random()), v = Math.random();
+      return sigma * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function makeTrack(id, x, y) {
+      const e = CANON_CONFIG.ekf;
+      return {
+        id,
+        active: true,
+        confirmed: false,
+        hits: 1,
+        missed: 0,
+        x: [x, y, 0, 0],
+        P: [
+          [e.p0Pos, 0, 0, 0],
+          [0, e.p0Pos, 0, 0],
+          [0, 0, e.p0Vel, 0],
+          [0, 0, 0, e.p0Vel]
+        ]
+      };
+    }
+
+    function predictTrack(tr, dt) {
+      if (!tr.active) return;
+      dt = Math.max(0.001, Math.min(0.5, dt));
+      const e = CANON_CONFIG.ekf;
+      const d = Math.pow(e.velDampPer100ms, dt / 0.1);
+      const F = [
+        [1, 0, dt, 0],
+        [0, 1, 0, dt],
+        [0, 0, d, 0],
+        [0, 0, 0, d]
+      ];
+      tr.x = [
+        Math.min(GEOFENCE_MAX, Math.max(GEOFENCE_MIN, tr.x[0] + dt * tr.x[2])),
+        Math.min(GEOFENCE_MAX, Math.max(GEOFENCE_MIN, tr.x[1] + dt * tr.x[3])),
+        d * tr.x[2],
+        d * tr.x[3]
+      ];
+      const FP = Array.from({ length: 4 }, (_, i) =>
+        Array.from({ length: 4 }, (_, j) =>
+          F[i][0] * tr.P[0][j] + F[i][1] * tr.P[1][j] + F[i][2] * tr.P[2][j] + F[i][3] * tr.P[3][j]
+        )
+      );
+      const qDiag = [e.qPosRate * dt, e.qPosRate * dt, e.qVelRate * dt, e.qVelRate * dt];
+      const Pnew = Array.from({ length: 4 }, (_, i) =>
+        Array.from({ length: 4 }, (_, j) =>
+          (FP[i][0] * F[j][0] + FP[i][1] * F[j][1] + FP[i][2] * F[j][2] + FP[i][3] * F[j][3]) + (i === j ? qDiag[i] : 0)
+        )
+      );
+      for (let i = 0; i < 4; i++) {
+        for (let j = i; j < 4; j++) {
+          const sym = 0.5 * (Pnew[i][j] + Pnew[j][i]);
+          tr.P[i][j] = sym;
+          tr.P[j][i] = sym;
+        }
+      }
+      tr.missed++;
+      const timeout = tr.confirmed ? e.trackTimeoutSteps : 2;
+      if (tr.missed > timeout) tr.active = false;
+    }
+
+    function trackInnovationStats(tr, mx, my, R, sampleAgeS) {
+      const tau = Math.max(0, Math.min(0.5, sampleAgeS));
+      const H = [[1, 0, -tau, 0], [0, 1, 0, -tau]];
+      const inn = [mx - (tr.x[0] - tau * tr.x[2]), my - (tr.x[1] - tau * tr.x[3])];
+      const PHt = Array.from({ length: 4 }, (_, i) =>
+        [0, 1].map(c => tr.P[i][0] * H[c][0] + tr.P[i][1] * H[c][1] + tr.P[i][2] * H[c][2] + tr.P[i][3] * H[c][3])
+      );
+      const S = [
+        [H[0][0] * PHt[0][0] + H[0][1] * PHt[1][0] + H[0][2] * PHt[2][0] + H[0][3] * PHt[3][0] + R[0][0],
+         H[0][0] * PHt[0][1] + H[0][1] * PHt[1][1] + H[0][2] * PHt[2][1] + H[0][3] * PHt[3][1] + R[0][1]],
+        [H[1][0] * PHt[0][0] + H[1][1] * PHt[1][0] + H[1][2] * PHt[2][0] + H[1][3] * PHt[3][0] + R[1][0],
+         H[1][0] * PHt[0][1] + H[1][1] * PHt[1][1] + H[1][2] * PHt[2][1] + H[1][3] * PHt[3][1] + R[1][1]]
+      ];
+      const det = S[0][0] * S[1][1] - S[0][1] * S[1][0];
+      if (det <= 1e-9) return null;
+      const invDet = 1.0 / det;
+      const Sinv = [[S[1][1] * invDet, -S[0][1] * invDet], [-S[1][0] * invDet, S[0][0] * invDet]];
+      const maha = inn[0] * (Sinv[0][0] * inn[0] + Sinv[0][1] * inn[1]) + inn[1] * (Sinv[1][0] * inn[0] + Sinv[1][1] * inn[1]);
+      return { H, inn, PHt, Sinv, maha, dist: Math.hypot(inn[0], inn[1]) };
+    }
+
+    function updateTrackJosephCov(tr, mx, my, R, sampleAgeS) {
+      const stats = trackInnovationStats(tr, mx, my, R, sampleAgeS);
+      if (!stats) return false;
+      const { H, inn, PHt, Sinv } = stats;
+      const K = Array.from({ length: 4 }, (_, i) => [
+        PHt[i][0] * Sinv[0][0] + PHt[i][1] * Sinv[1][0],
+        PHt[i][0] * Sinv[0][1] + PHt[i][1] * Sinv[1][1]
+      ]);
+      for (let i = 0; i < 4; i++) tr.x[i] += K[i][0] * inn[0] + K[i][1] * inn[1];
+      tr.x[0] = Math.min(GEOFENCE_MAX, Math.max(GEOFENCE_MIN, tr.x[0]));
+      tr.x[1] = Math.min(GEOFENCE_MAX, Math.max(GEOFENCE_MIN, tr.x[1]));
+
+      // Joseph form improves symmetry and numerical conditioning under tested conditions
+      const A = Array.from({ length: 4 }, (_, i) =>
+        Array.from({ length: 4 }, (_, j) => (i === j ? 1 : 0) - (K[i][0] * H[0][j] + K[i][1] * H[1][j]))
+      );
+      const AP = Array.from({ length: 4 }, (_, i) =>
+        Array.from({ length: 4 }, (_, j) => A[i][0] * tr.P[0][j] + A[i][1] * tr.P[1][j] + A[i][2] * tr.P[2][j] + A[i][3] * tr.P[3][j])
+      );
+      const KR = Array.from({ length: 4 }, (_, i) => [
+        K[i][0] * R[0][0] + K[i][1] * R[1][0],
+        K[i][0] * R[0][1] + K[i][1] * R[1][1]
+      ]);
+      const Pnew = Array.from({ length: 4 }, (_, i) =>
+        Array.from({ length: 4 }, (_, j) =>
+          (AP[i][0] * A[j][0] + AP[i][1] * A[j][1] + AP[i][2] * A[j][2] + AP[i][3] * A[j][3]) +
+          (KR[i][0] * K[j][0] + KR[i][1] * K[j][1])
+        )
+      );
+      for (let i = 0; i < 4; i++) {
+        for (let j = i; j < 4; j++) {
+          const sym = 0.5 * (Pnew[i][j] + Pnew[j][i]);
+          tr.P[i][j] = sym;
+          tr.P[j][i] = sym;
+        }
+      }
+      tr.missed = 0;
+      tr.hits++;
+      if (tr.hits >= CANON_CONFIG.ekf.confirmHits) tr.confirmed = true;
+      return true;
+    }
+
+    function solveOptimalSmall(cost, valid, nRows, nCols) {
+      let bestCnt = -1, bestCost = 1e18, bestAssign = new Array(nRows).fill(-1);
+      const cur = new Array(nRows).fill(-1);
+      const usedC = new Array(nCols).fill(false);
+      function dfs(r, cnt, tot) {
+        if (r === nRows) {
+          if (cnt > bestCnt || (cnt === bestCnt && tot < bestCost)) {
+            bestCnt = cnt; bestCost = tot; bestAssign = cur.slice();
+          }
+          return;
+        }
+        for (let c = 0; c < nCols; c++) {
+          if (!usedC[c] && valid[r][c]) {
+            usedC[c] = true; cur[r] = c;
+            dfs(r + 1, cnt + 1, tot + cost[r][c]);
+            cur[r] = -1; usedC[c] = false;
+          }
+        }
+        cur[r] = -1;
+        dfs(r + 1, cnt, tot);
+      }
+      dfs(0, 0, 0);
+      return bestAssign;
+    }
+
+    // Coherent cross-radar batch fusion matching radar_protocol.hpp & Python MC
+    function assignBatchDetections(state, batchDets) {
+      if (batchDets.length === 0) return;
+      const nTot = batchDets.length;
+      const nTrk = state.tracks.length;
+      const usedDet = new Array(nTot).fill(false);
+      const infoH = Array.from({ length: nTrk }, () => [[0, 0], [0, 0]]);
+      const infoV = Array.from({ length: nTrk }, () => [0, 0]);
+      const ageSums = new Array(nTrk).fill(0);
+      const matchCnts = new Array(nTrk).fill(0);
+      const anchorX = new Array(nTrk).fill(0);
+      const anchorY = new Array(nTrk).fill(0);
+      const nUniqueNodes = new Set(batchDets.map(d => d.nodeId)).size;
+
+      for (const nid of [1, 2, 3]) {
+        const nodeIdxs = [];
+        for (let i = 0; i < nTot && nodeIdxs.length < 3; i++) if (batchDets[i].nodeId === nid) nodeIdxs.push(i);
+        if (nodeIdxs.length === 0) continue;
+
+        for (const wantConfirmed of [true, false]) {
+          const candD = nodeIdxs.filter(i => !usedDet[i]);
+          const candT = [];
+          for (let ti = 0; ti < nTrk; ti++) {
+            const tr = state.tracks[ti];
+            if (tr.active && tr.confirmed === wantConfirmed) candT.push(ti);
+          }
+          if (candD.length === 0 || candT.length === 0) continue;
+
+          const cost = Array.from({ length: candD.length }, () => new Array(candT.length).fill(0));
+          const valid = Array.from({ length: candD.length }, () => new Array(candT.length).fill(false));
+          for (let ri = 0; ri < candD.length; ri++) {
+            const det = batchDets[candD[ri]];
+            for (let ci = 0; ci < candT.length; ci++) {
+              const tr = state.tracks[candT[ci]];
+              const st = trackInnovationStats(tr, det.x, det.y, det.R, det.ageS);
+              if (st && st.dist <= CANON_CONFIG.ekf.maxJumpM && st.maha <= CANON_CONFIG.ekf.chi2Gate) {
+                valid[ri][ci] = true;
+                cost[ri][ci] = st.maha;
+              }
+            }
+          }
+          const assign = solveOptimalSmall(cost, valid, candD.length, candT.length);
+          for (let ri = 0; ri < assign.length; ri++) {
+            const ci = assign[ri];
+            if (ci < 0) continue;
+            const bi = candD[ri], ti = candT[ci];
+            const det = batchDets[bi];
+            if (matchCnts[ti] > 0 && Math.hypot(det.x - anchorX[ti], det.y - anchorY[ti]) > 0.65) continue;
+            const detR = det.R[0][0] * det.R[1][1] - det.R[0][1] * det.R[1][0];
+            if (detR <= 1e-9) continue;
+            const invR = 1.0 / detR;
+            const riMat = [[det.R[1][1] * invR, -det.R[0][1] * invR], [-det.R[1][0] * invR, det.R[0][0] * invR]];
+            infoH[ti][0][0] += riMat[0][0]; infoH[ti][0][1] += riMat[0][1];
+            infoH[ti][1][0] += riMat[1][0]; infoH[ti][1][1] += riMat[1][1];
+            infoV[ti][0] += riMat[0][0] * det.x + riMat[0][1] * det.y;
+            infoV[ti][1] += riMat[1][0] * det.x + riMat[1][1] * det.y;
+            ageSums[ti] += det.ageS;
+            if (matchCnts[ti] === 0) { anchorX[ti] = det.x; anchorY[ti] = det.y; }
+            matchCnts[ti]++;
+            usedDet[bi] = true;
+          }
+        }
+      }
+
+      for (let ti = 0; ti < nTrk; ti++) {
+        if (matchCnts[ti] <= 0) continue;
+        const Ha = infoH[ti];
+        const detH = Ha[0][0] * Ha[1][1] - Ha[0][1] * Ha[1][0];
+        if (detH <= 1e-9) continue;
+        const invH = 1.0 / detH;
+        const Rf = [[Ha[1][1] * invH, -Ha[0][1] * invH], [-Ha[1][0] * invH, Ha[0][0] * invH]];
+        const mx = Rf[0][0] * infoV[ti][0] + Rf[0][1] * infoV[ti][1];
+        const my = Rf[1][0] * infoV[ti][0] + Rf[1][1] * infoV[ti][1];
+        updateTrackJosephCov(state.tracks[ti], mx, my, Rf, ageSums[ti] / matchCnts[ti]);
+      }
+
+      const clustered = new Array(nTot).fill(false);
+      for (let i = 0; i < nTot; i++) {
+        if (usedDet[i] || clustered[i]) continue;
+        let sx = batchDets[i].x, sy = batchDets[i].y, scnt = 1;
+        clustered[i] = true;
+        for (let j = i + 1; j < nTot; j++) {
+          if (usedDet[j] || clustered[j]) continue;
+          if (Math.hypot(batchDets[j].x - sx / scnt, batchDets[j].y - sy / scnt) <= 0.75) {
+            sx += batchDets[j].x; sy += batchDets[j].y; scnt++; clustered[j] = true;
+          }
+        }
+        const cx = sx / scnt, cy = sy / scnt;
+        const nearExisting = state.tracks.some(t => t.active && Math.hypot(cx - t.x[0], cy - t.x[1]) < 0.90);
+        const hasConfirmed = state.tracks.some(t => t.active && t.confirmed);
+        const corroborated = (scnt >= 2) || (nUniqueNodes < 2) || (!hasConfirmed);
+        if (!nearExisting && corroborated && state.tracks.filter(t => t.active).length < CANON_CONFIG.maxTracks) {
+          state.tracks.push(makeTrack(state.nextTrackId++, cx, cy));
+        }
+      }
+      state.tracks = state.tracks.filter(t => t.active);
+    }
+
+    // Simulation State
+    const T2_INIT_X = 2.5 + 1.25 * Math.cos(0.9);
+    const S = {
+      running: true,
+      scenario: 'normal',
+      t: 0,
+      seq: 0,
+      n2Fault: false,
+      n3Fault: false,
+      n4Fault: false,
+      interferenceMode: false,
+      seatedPresent: true,
+      n4SensorHoldS: 5.0,
+      n4RawHold: false,
+      n4Hold: false,
+      n4LastRawT: -99,
+      n4Gate: -1,
+      n4DistM: 0,
+      n4LastHex: '',
+      occupied: false,
+      lastPresenceT: -99,
+      tracks: [],
+      nextTrackId: 1,
+      gtTrackId: { t1: null, t2: null, t3: null },
+      idSwitches: 0,
+      trackLossSteps: 0,
+      staleRejected: 0,
+      rebootsCount: 0,
+      t1True: { x: 2.5, y: 2.5, vx: 0, vy: 0, moving: true },
+      t2True: { x: T2_INIT_X, y: 2.5, vx: 0, vy: 0 },
+      t3True: { x: 2.5, y: 4.1, vx: 0.3, vy: 0 },
+      seatedPos: { x: 3.4, y: 1.5 },
+      hallwayCrowd: [{ x: 1.4, y: 5.28 }, { x: 2.8, y: 5.32 }, { x: 4.1, y: 5.26 }],
+      t1Trail: [], t1GtTrail: [], t2Trail: [],
+      histT: [], histEkfErr: [], histT2Err: [], histSingleErr: [],
+      ekfSqSum: 0, t2SqSum: 0, singleSqSum: 0, sampleN: 0, t2SampleN: 0, singleSampleN: 0,
+      hallwayRejected: 0,
+      crcErrors: 0,
+      nodeOnline: { 1: true, 2: true, 3: true },
+      nodeLastRxMs: { 1: 0, 2: 0, 3: 0 },
+      nodeLastAgeMs: { 1: 12, 2: 16, 3: 20 },
+      nodeLastSeq: { 1: 0, 2: 0, 3: 0 },
+      nodeSeq: { 1: 0, 2: 0, 3: 0 },
+      nodeLastHex: { 1: '', 2: '', 3: '' },
+      packets: [],
+      serialLines: ['t_s,t1_x,t1_y,ekf1_x,ekf1_y,err1_m,err2_m,id_sw,hall_rej,nd | 32B CRC16 HEX'],
+      buzzerFlash: 0,
+      prevOcc: false,
+      prevFault: false
+    };
+
+    function resetSim() {
+      S.t = 0; S.seq = 0; S.hallwayRejected = 0; S.crcErrors = 0; S.staleRejected = 0; S.rebootsCount = 0;
+      S.nextTrackId = 1;
+      S.tracks = [makeTrack(S.nextTrackId++, 2.5, 2.5)];
+      if (S.scenario !== 'single_walk' && S.scenario !== 'stop_and_go' && S.scenario !== 'static_hold' && S.scenario !== 'relay_decay') {
+        S.tracks.push(makeTrack(S.nextTrackId++, T2_INIT_X, 2.5));
+      }
+      if (S.scenario === 'three_targets') {
+        S.tracks.push(makeTrack(S.nextTrackId++, 2.5, 4.1));
+      }
+      S.tracks.forEach(tr => { tr.hits = 2; tr.confirmed = true; });
+      S.gtTrackId = { t1: S.tracks[0].id, t2: S.tracks[1] ? S.tracks[1].id : null, t3: S.tracks[2] ? S.tracks[2].id : null };
+      S.idSwitches = 0;
+      S.trackLossSteps = 0;
+      S.occupied = false;
+      S.lastPresenceT = -99;
+      S.n4RawHold = false;
+      S.n4Hold = false;
+      S.n4LastRawT = -99;
+      S.nodeOnline = { 1: true, 2: !S.n2Fault, 3: !S.n3Fault };
+      S.nodeLastRxMs = { 1: 0, 2: 0, 3: 0 };
+      S.nodeLastAgeMs = { 1: 12, 2: 16, 3: 20 };
+      S.nodeLastSeq = { 1: 0, 2: 0, 3: 0 };
+      S.nodeSeq = { 1: 0, 2: 0, 3: 0 };
+      S.t1Trail = []; S.t1GtTrail = []; S.t2Trail = [];
+      S.histT = []; S.histEkfErr = []; S.histT2Err = []; S.histSingleErr = [];
+      S.ekfSqSum = 0; S.t2SqSum = 0; S.singleSqSum = 0; S.sampleN = 0; S.t2SampleN = 0; S.singleSampleN = 0;
+      S.packets = [];
+      S.serialLines = ['t_s,t1_x,t1_y,ekf1_x,ekf1_y,err1_m,err2_m,id_sw,hall_rej,nd | 32B CRC16 HEX'];
+      for (let i = 0; i < 15; i++) stepSim(0.1);
+      drawAll();
+    }
+
+    function setScenario(val) {
+      S.scenario = val;
+      S.n2Fault = (val === 'fault_n2' || val === 'fault_dual');
+      S.n3Fault = (val === 'fault_n3' || val === 'fault_dual');
+      S.n4Fault = (val === 'fault_n4');
+      S.seatedPresent = (val !== 'single_walk' && val !== 'three_targets' && val !== 'relay_decay');
+      updateButtons();
+      resetSim();
+    }
+
+    function toggleN2Fault() {
+      S.n2Fault = !S.n2Fault;
+      if (S.n2Fault) S.nodeSeq[2] = 0; // Simulate edge node reboot/power-cut on fault recovery
+      updateButtons();
+    }
+    function toggleN3Fault() {
+      S.n3Fault = !S.n3Fault;
+      if (S.n3Fault) S.nodeSeq[3] = 0;
+      updateButtons();
+    }
+    function toggleN4Fault() {
+      S.n4Fault = !S.n4Fault;
+      updateButtons();
+    }
+    function toggleInterference() {
+      S.interferenceMode = !S.interferenceMode;
+      updateButtons();
+    }
+    function setN4SensorHold(valS) {
+      S.n4SensorHoldS = valS;
+      updateButtons();
+    }
+    function toggleSeatedTarget() { S.seatedPresent = !S.seatedPresent; updateButtons(); }
+    function toggleRun() {
+      S.running = !S.running;
+      document.getElementById('btn-play').textContent = S.running ? 'Pause' : 'Resume';
+    }
+
+    function updateButtons() {
+      const b2 = document.getElementById('btn-n2-fault');
+      b2.textContent = `N2 Fault: ${S.n2Fault ? 'ON' : 'OFF'}`;
+      b2.className = S.n2Fault
+        ? 'mono rounded-xl border border-rose-500 bg-rose-500/20 px-2.5 py-2 text-[11px] font-bold text-rose-300 transition'
+        : 'mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-amber-300 transition';
+
+      const b3 = document.getElementById('btn-n3-fault');
+      b3.textContent = `N3 Fault: ${S.n3Fault ? 'ON' : 'OFF'}`;
+      b3.className = S.n3Fault
+        ? 'mono rounded-xl border border-rose-500 bg-rose-500/20 px-2.5 py-2 text-[11px] font-bold text-rose-300 transition'
+        : 'mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-emerald-300 transition';
+
+      const b4f = document.getElementById('btn-n4-fault');
+      b4f.textContent = `N4 Sensor: ${S.n4Fault ? 'FAULT' : 'OK'}`;
+      b4f.className = S.n4Fault
+        ? 'mono rounded-xl border border-rose-500 bg-rose-500/20 px-2.5 py-2 text-[11px] font-bold text-rose-300 transition'
+        : 'mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-violet-300 transition';
+
+      const bIntf = document.getElementById('btn-intf');
+      bIntf.textContent = `Overlap Noise (Conceptual): ${S.interferenceMode ? 'ON' : 'OFF'}`;
+      bIntf.className = S.interferenceMode
+        ? 'mono rounded-xl border border-rose-500 bg-rose-500/25 px-2.5 py-2 text-[11px] font-bold text-rose-200 transition'
+        : 'mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-rose-300 transition';
+
+      const b4 = document.getElementById('btn-n4-seated');
+      const gateStr = S.n4Hold ? `HOLD G${S.n4Gate} (${S.n4DistM.toFixed(2)}m)` : 'HOLD OFF';
+      b4.textContent = `Seated (N4): ${S.seatedPresent ? 'PRESENT' : 'ABSENT'} | ${gateStr}`;
+      b4.className = S.n4Hold
+        ? 'mono rounded-xl border border-violet-500/70 bg-violet-500/25 px-2.5 py-2 text-[11px] font-bold text-violet-200 transition'
+        : 'mono rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-bold text-slate-400 transition';
+    }
+
+    function evaluateN4Ld2410b(candidates) {
+      if (S.n4Fault) {
+        S.n4RawHold = false;
+        S.n4Hold = ((S.t - S.n4LastRawT) <= S.n4SensorHoldS);
+        S.n4DistM = 0;
+        S.n4Gate = -1;
+        S.n4LastHex = 'UART_SILENT';
+        return;
+      }
+      const n4 = ROOM_NODES[4];
+      let bestDist = 999, movDist = 0, statDist = 0;
+      let anyMoving = false, anyStatic = false;
+      for (const c of candidates) {
+        const dx = c.x - n4.x, dy = c.y - n4.y;
+        const dist = Math.hypot(dx, dy);
+        const relAng = Math.abs(wrapAngle(Math.atan2(dy, dx) - n4.bore));
+        if (dist >= n4.minRange && dist <= n4.maxRange && relAng <= n4.fovHalf) {
+          if (dist < bestDist) bestDist = dist;
+          if (c.moving) {
+            anyMoving = true;
+            if (movDist === 0 || dist < movDist) movDist = dist;
+          } else {
+            anyStatic = true;
+            if (statDist === 0 || dist < statDist) statDist = dist;
+          }
+        }
+      }
+      const inRange = bestDist <= n4.maxRange;
+      const state = inRange ? ((anyMoving ? 1 : 0) | (anyStatic ? 2 : 0)) : 0;
+      const frame = encodeLD2410BFrame(
+        state,
+        anyMoving ? Math.round(movDist * 100) : 0, anyMoving ? 75 : 0,
+        anyStatic ? Math.round(statDist * 100) : 0, anyStatic ? 68 : 0,
+        inRange ? Math.round(bestDist * 100) : 0
+      );
+      const parsed = parseLD2410BFrame(frame);
+      S.n4RawHold = Boolean(parsed && parsed.roomHold);
+      if (S.n4RawHold) S.n4LastRawT = S.t;
+      S.n4Hold = S.n4RawHold || ((S.t - S.n4LastRawT) <= S.n4SensorHoldS);
+      S.n4DistM = inRange ? bestDist : 0;
+      S.n4Gate = S.n4RawHold ? Math.min(6, Math.floor(bestDist / n4.gateStep)) : -1;
+      S.n4LastHex = Array.from(frame.slice(0, 10)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function stepSim(dt) {
+      S.t += dt;
+      S.seq += 1;
+      const nowMs = Math.round(S.t * 1000);
+
+      // Timed reboot / relay decay automation for named demonstration scenarios
+      if (S.scenario === 'node_reboot') {
+        if (S.t >= 2.0 && S.t < 5.0) { S.n2Fault = true; S.nodeSeq[2] = 0; }
+        else if (S.t >= 5.0) { S.n2Fault = false; }
+      }
+      const relayLeft = (S.scenario === 'relay_decay' && S.t > 4.0);
+      const stopNow = (S.scenario === 'stop_and_go' && S.t >= 4.0 && S.t < 9.0);
+      const moving = (S.scenario !== 'static_hold') && !stopNow && !relayLeft;
+      const hasT2 = (S.scenario === 'normal' || S.scenario === 'three_targets' || S.scenario === 'fault_n2' || S.scenario === 'fault_n3' || S.scenario === 'fault_dual' || S.scenario === 'fault_crowd' || S.scenario === 'fault_n4' || S.scenario === 'node_reboot' || S.scenario === 'pkt_corrupt' || S.scenario === 'stale_telem');
+      const hasT3 = (S.scenario === 'three_targets');
+
+      if (moving) {
+        const prev1 = { ...S.t1True };
+        const prev2 = { ...S.t2True };
+        const prev3 = { ...S.t3True };
+        const x1 = 2.5 + 1.55 * Math.sin(0.42 * S.t);
+        const y1 = 2.5 + 1.25 * Math.sin(0.84 * S.t);
+        const x2 = 2.5 + 1.25 * Math.cos(0.36 * S.t + 0.9);
+        const y2 = 2.5 - 1.15 * Math.sin(0.54 * S.t);
+        const x3 = 2.5 + 0.85 * Math.sin(0.45 * S.t);
+        const y3 = 4.10 + 0.25 * Math.cos(0.45 * S.t);
+        S.t1True = { x: x1, y: y1, vx: (x1 - prev1.x) / dt, vy: (y1 - prev1.y) / dt, moving: true };
+        S.t2True = { x: x2, y: y2, vx: (x2 - prev2.x) / dt, vy: (y2 - prev2.y) / dt, moving: true };
+        S.t3True = { x: x3, y: y3, vx: (x3 - prev3.x) / dt, vy: (y3 - prev3.y) / dt, moving: true };
+        S.hallwayCrowd.forEach((h, i) => {
+          h.x = 2.5 + 1.8 * Math.sin(0.38 * S.t + i * 2.1);
+        });
+      } else if (stopNow || S.scenario === 'static_hold') {
+        S.t1True = { x: S.seatedPos.x, y: S.seatedPos.y, vx: 0, vy: 0, moving: false };
+      }
+
+      const n4Targets = [];
+      if (S.seatedPresent && !relayLeft) n4Targets.push({ x: S.seatedPos.x, y: S.seatedPos.y, moving: false });
+      if (moving && !relayLeft) {
+        n4Targets.push({ x: S.t1True.x, y: S.t1True.y, moving: true });
+        if (hasT2) n4Targets.push({ x: S.t2True.x, y: S.t2True.y, moving: true });
+        if (hasT3) n4Targets.push({ x: S.t3True.x, y: S.t3True.y, moving: true });
+      }
+      evaluateN4Ld2410b(n4Targets);
+
+      S.tracks.forEach(tr => predictTrack(tr, dt));
+      S.tracks = S.tracks.filter(tr => tr.active);
+
+      if (S.seq % 2 === 0) {
+        S.packets.push({ kind: 'beacon', nid: 0, prog: 0 });
+      }
+
+      let singleMeas = null;
+      const batchDets = [];
+
+      const activeTargets = (!relayLeft && moving)
+        ? (hasT3 ? [S.t1True, S.t2True, S.t3True] : (hasT2 ? [S.t1True, S.t2True] : [S.t1True]))
+        : [];
+      const n4OverlapPenalty = S.interferenceMode ? 1.45 : 1.0;
+      const dropChance = S.interferenceMode ? 0.18 : CANON_CONFIG.ekf.dropoutProb;
+
+      for (const nid of [1, 2, 3]) {
+        const faulted = (nid === 2 && S.n2Fault) || (nid === 3 && S.n3Fault);
+        if (faulted) {
+          if (S.nodeOnline[nid] && (nowMs - S.nodeLastRxMs[nid]) > CANON_CONFIG.nodeWatchdogMs) {
+            S.nodeOnline[nid] = false;
+            S.serialLines.push(`[WATCHDOG @ ${S.t.toFixed(1)}s] N${nid} OFFLINE (>250ms timeout)`);
+          }
+          continue;
+        }
+
+        const locDets = [];
+        const candidates = activeTargets.slice();
+        if (S.scenario === 'fault_crowd') candidates.push({ x: S.hallwayCrowd[0].x, y: S.hallwayCrowd[0].y, vx: 0.4, vy: 0 });
+
+        for (const p of candidates) {
+          const loc = worldToLocal(nid, p.x, p.y);
+          const rng = Math.hypot(loc.x, loc.y);
+          const ang = Math.atan2(loc.x, loc.y);
+          if (loc.y > 0.25 && rng <= 6.0 && Math.abs(ang) <= Math.PI / 3) {
+            if (Math.random() < dropChance) continue;
+            const th = Math.atan2(loc.x, loc.y) + gaussNoise(CANON_CONFIG.ekf.sigmaThetaDeg * n4OverlapPenalty * Math.PI / 180.0);
+            const rr = Math.max(0.25, rng + gaussNoise(CANON_CONFIG.ekf.sigmaRM * n4OverlapPenalty));
+            const cfg = ROOM_NODES[nid];
+            const dx = p.x - cfg.x, dy = p.y - cfg.y;
+            const rTrue = Math.max(0.2, Math.hypot(dx, dy));
+            const vRadCms = Math.round(((p.vx * dx + p.vy * dy) / rTrue) * 100.0);
+            locDets.push({ x: rr * Math.sin(th), y: rr * Math.cos(th), vCms: vRadCms });
+          }
+        }
+
+        const frame = encodeLD2450Frame(locDets);
+        const dec = parseLD2450Frame(frame);
+        S.nodeSeq[nid] += 1;
+        let ageMs = 12 + nid * 4;
+        if (S.scenario === 'stale_telem' && nid === 2 && (S.seq % 4 === 0)) ageMs = 780;
+
+        const wireBytes = packRadarNodePacket32(nid, dec, ageMs, S.nodeSeq[nid], nowMs + ROOM_NODES[nid].slotMs, 0x03);
+        if (S.scenario === 'pkt_corrupt' && nid === 2 && (S.seq % 5 === 0)) {
+          wireBytes[6] ^= 0x01; // Inject CRC bit-flip
+        }
+
+        const rxPkt = unpackRadarNodePacket32(wireBytes);
+        if (!rxPkt) {
+          S.crcErrors++;
+          S.serialLines.push(`[CRC_ERR @ ${S.t.toFixed(1)}s] N${nid} packet dropped (CRC-16 mismatch)`);
+          continue;
+        }
+
+        const wasOffline = !S.nodeOnline[nid] || (nowMs - S.nodeLastRxMs[nid]) > CANON_CONFIG.nodeWatchdogMs;
+        if (wasOffline) {
+          if (rxPkt.seq < S.nodeLastSeq[nid]) {
+            S.nodeLastSeq[nid] = 0;
+            S.rebootsCount++;
+          }
+          S.nodeOnline[nid] = true;
+          if (S.t > 0.3) S.serialLines.push(`[WATCHDOG @ ${S.t.toFixed(1)}s] N${nid} RECOVERED (seq=${rxPkt.seq}, CRC OK)`);
+        }
+        S.nodeLastRxMs[nid] = nowMs;
+        S.nodeLastAgeMs[nid] = rxPkt.sampleAgeMs;
+
+        if (rxPkt.seq > S.nodeLastSeq[nid]) {
+          S.nodeLastSeq[nid] = rxPkt.seq;
+          if (rxPkt.sampleAgeMs > 500) {
+            S.staleRejected++;
+            S.serialLines.push(`[STALE @ ${S.t.toFixed(1)}s] N${nid} seq=${rxPkt.seq} dropped (age=${rxPkt.sampleAgeMs}ms > 500ms)`);
+          } else {
+            for (const d of rxPkt.targets) {
+              const rm = localToRoom(nid, d.x, d.y);
+              if (!isInsideRoomGeofence(rm.x, rm.y)) {
+                S.hallwayRejected++;
+                continue;
+              }
+              if (!singleMeas && Math.hypot(rm.x - S.t1True.x, rm.y - S.t1True.y) < 1.35) singleMeas = rm;
+              batchDets.push({
+                nodeId: nid,
+                x: rm.x,
+                y: rm.y,
+                R: computePolarCartesianR(nid, rm.x, rm.y),
+                ageS: rxPkt.sampleAgeMs / 1000.0
+              });
+            }
+          }
+        }
+
+        S.nodeLastHex[nid] = packetToFull32Hex(wireBytes);
+        S.packets.push({ kind: 'data', nid, prog: 0 });
+      }
+
+      // Single coherent cross-radar batch EKF update per 10 Hz cycle
+      assignBatchDetections(S, batchDets);
+
+      const onlineCount = [1, 2, 3].filter(id => S.nodeOnline[id]).length;
+      const conf = S.tracks.filter(t => t.confirmed && t.active);
+
+      // Honest multi-target evaluation (NO permutation swap-hiding; counts explicit ID switches)
+      let t1Track = null, t2Track = null;
+      if (!relayLeft && conf.length > 0) {
+        let best1 = null, best1Dist = 1e9;
+        for (const tr of conf) {
+          const d = Math.hypot(tr.x[0] - S.t1True.x, tr.x[1] - S.t1True.y);
+          if (d < best1Dist) { best1Dist = d; best1 = tr; }
+        }
+        if (best1 && best1Dist <= 1.5) {
+          t1Track = best1;
+          if (S.gtTrackId.t1 !== null && S.gtTrackId.t1 !== best1.id) S.idSwitches++;
+          S.gtTrackId.t1 = best1.id;
+        }
+        if (moving && hasT2) {
+          let best2 = null, best2Dist = 1e9;
+          for (const tr of conf) {
+            if (tr === t1Track) continue;
+            const d = Math.hypot(tr.x[0] - S.t2True.x, tr.x[1] - S.t2True.y);
+            if (d < best2Dist) { best2Dist = d; best2 = tr; }
+          }
+          if (best2 && best2Dist <= 1.5) {
+            t2Track = best2;
+            if (S.gtTrackId.t2 !== null && S.gtTrackId.t2 !== best2.id) S.idSwitches++;
+            S.gtTrackId.t2 = best2.id;
+          }
+        }
+      }
+
+      const ekfErr1 = t1Track ? Math.hypot(t1Track.x[0] - S.t1True.x, t1Track.x[1] - S.t1True.y) : null;
+      const ekfErr2 = (moving && hasT2 && t2Track) ? Math.hypot(t2Track.x[0] - S.t2True.x, t2Track.x[1] - S.t2True.y) : null;
+      if (moving && !relayLeft && ekfErr1 === null) S.trackLossSteps++;
+      const singleErr = singleMeas ? Math.hypot(singleMeas.x - S.t1True.x, singleMeas.y - S.t1True.y) : (ekfErr1 !== null ? ekfErr1 + 0.14 : 0.35);
+
+      if (ekfErr1 !== null) {
+        S.sampleN++;
+        S.ekfSqSum += ekfErr1 * ekfErr1;
+      }
+      if (ekfErr2 !== null) {
+        S.t2SampleN++;
+        S.t2SqSum += ekfErr2 * ekfErr2;
+      }
+      S.singleSampleN++;
+      S.singleSqSum += singleErr * singleErr;
+
+      S.histT.push(S.t);
+      S.histEkfErr.push(ekfErr1 !== null ? ekfErr1 : 1.2);
+      S.histT2Err.push(ekfErr2 !== null ? ekfErr2 : (moving ? 1.2 : 0));
+      S.histSingleErr.push(singleErr);
+      if (t1Track) S.t1Trail.push({ x: t1Track.x[0], y: t1Track.x[1] });
+      S.t1GtTrail.push({ x: S.t1True.x, y: S.t1True.y });
+      if (t2Track) S.t2Trail.push({ x: t2Track.x[0], y: t2Track.x[1] });
+      if (S.histT.length > 140) {
+        S.histT.shift(); S.histEkfErr.shift(); S.histT2Err.shift(); S.histSingleErr.shift();
+        if (S.t1Trail.length > 140) S.t1Trail.shift();
+        S.t1GtTrail.shift();
+        if (S.t2Trail.length > 140) S.t2Trail.shift();
+      }
+
+      // Confirmed detection + timeout hysteresis occupancy trigger (replaces P[0] < 0.85)
+      if (conf.length > 0 || S.n4Hold) {
+        S.occupied = true;
+        S.lastPresenceT = S.t;
+      } else if (S.occupied && ((S.t - S.lastPresenceT) * 1000.0 >= CANON_CONFIG.occupancyHoldOffMs)) {
+        S.occupied = false;
+      }
+      const occ = S.occupied;
+
+      if ((!S.prevOcc && occ) || (!S.prevFault && (S.n2Fault || S.n3Fault))) {
+        S.buzzerFlash = 10;
+      }
+      if (S.buzzerFlash > 0) S.buzzerFlash--;
+      S.prevOcc = occ;
+      S.prevFault = S.n2Fault || S.n3Fault;
+
+      if (S.seq % 2 === 0) {
+        const e1s = ekfErr1 !== null ? ekfErr1.toFixed(3) : 'LOST ';
+        const e2s = ekfErr2 !== null ? ekfErr2.toFixed(3) : (moving ? 'LOST ' : '0.000');
+        const ex = t1Track ? t1Track.x[0].toFixed(2) : '-.--';
+        const ey = t1Track ? t1Track.x[1].toFixed(2) : '-.--';
+        const line = `${S.t.toFixed(1)},${S.t1True.x.toFixed(2)},${S.t1True.y.toFixed(2)},${ex},${ey},${e1s},${e2s},${S.idSwitches},${S.hallwayRejected},${onlineCount} | N1:${S.nodeLastHex[1]}`;
+        S.serialLines.push(line);
+        if (S.serialLines.length > 18) S.serialLines.splice(1, 1);
+      }
+      updateButtons();
+    }
+
+    // =========================================================================
+    // CANVAS RENDERING: AUDITED 4-BOARD CIRCUIT + L2 COVERAGE FLOORPLAN
+    // =========================================================================
+    const ROOM = { x0: 375, y0: 135, size: 465 }; // 93 px per meter
+    function m2px(xm, ym) {
+      return { x: ROOM.x0 + xm * (ROOM.size / 5.0), y: ROOM.y0 + (5.0 - ym) * (ROOM.size / 5.0) };
+    }
+
+    function drawChipBox(ctx, x, y, w, h, title, color, pinsLeft, pinsRight) {
+      ctx.save();
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(x + 8, y + 6, w - 16, 18);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 10px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, x + w / 2, y + 18);
+
+      ctx.font = '9px JetBrains Mono, monospace';
+      pinsLeft.forEach(([lbl, pc], i) => {
+        const py = y + 36 + i * 15;
+        ctx.fillStyle = pc || '#fbbf24';
+        ctx.beginPath(); ctx.arc(x + 6, py - 3, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText(lbl, x + 12, py);
+      });
+      pinsRight.forEach(([lbl, pc], i) => {
+        const py = y + 36 + i * 15;
+        ctx.fillStyle = pc || '#fbbf24';
+        ctx.beginPath(); ctx.arc(x + w - 6, py - 3, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'right';
+        ctx.fillText(lbl, x + w - 12, py);
+      });
+      ctx.restore();
+    }
+
+    function drawWire(ctx, pts, color, dashed = false) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.0;
+      if (dashed) ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawLed(ctx, x, y, color, on, label) {
+      ctx.save();
+      if (on) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = on ? color : '#1e293b';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 9px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, y + 18);
+      ctx.restore();
+    }
+
+    function drawEdgeStation(ctx, cfg) {
+      const { radarX, radarY, mcuX, mcuY, nid, wallPts, fault, color, mirrored } = cfg;
+      const slotMs = ROOM_NODES[nid].slotMs;
+
+      if (mirrored) {
+        drawChipBox(ctx, mcuX, mcuY, 140, 108, `ESP32-C6 (ID=${nid})`, color,
+          [[`+${slotMs}ms`, color], ['CH6 / 32B', '#94a3b8']],
+          [['5V/2A', '#ef4444'], ['GND', '#64748b'], ['IO6 RX', '#22d3ee'], ['IO7 TX', '#34d399'], ['IO2', color]]
+        );
+        drawChipBox(ctx, radarX, radarY, 126, 98, `HLK-LD2450 N${nid}`, color,
+          [['5V', '#ef4444'], ['GND', '#64748b'], ['TX', '#22d3ee'], ['RX', '#34d399']],
+          [['24GHz', color], ['256k', '#94a3b8']]
+        );
+        drawWire(ctx, [[mcuX + 140, mcuY + 33], [radarX, radarY + 33]], '#ef4444');
+        drawWire(ctx, [[mcuX + 140, mcuY + 48], [radarX, radarY + 48]], '#64748b');
+        drawWire(ctx, [[mcuX + 140, mcuY + 63], [radarX, radarY + 63]], '#22d3ee');
+        drawWire(ctx, [[mcuX + 140, mcuY + 78], [radarX, radarY + 78]], '#34d399');
+
+        ctx.save();
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1;
+        ctx.fillRect(mcuX + 144, mcuY + 4, 60, 16);
+        ctx.strokeRect(mcuX + 144, mcuY + 4, 60, 16);
+        ctx.fillStyle = '#fde68a'; ctx.font = '8px JetBrains Mono, monospace';
+        ctx.fillText('100uF+100n', mcuX + 146, mcuY + 15);
+        ctx.restore();
+
+        const pulse = !fault && ((S.seq + nid) % 2 === 0 || S.t1True.moving);
+        drawLed(ctx, mcuX + 114, mcuY + 126, color, pulse, fault ? `N${nid} FLT` : `N${nid} +${slotMs}ms`);
+        drawWire(ctx, [[mcuX + 140, mcuY + 93], [mcuX + 150, mcuY + 93], [mcuX + 150, mcuY + 126], [mcuX + 121, mcuY + 126]], color);
+        drawWire(ctx, [[mcuX, mcuY + 40], ...wallPts], fault ? '#f43f5e' : color, true);
+        return;
+      }
+
+      drawChipBox(ctx, radarX, radarY, 126, 98, `HLK-LD2450 N${nid}`, color,
+        [['5V', '#ef4444'], ['GND', '#64748b'], ['TX', '#22d3ee'], ['RX', '#34d399']],
+        [['24GHz', color], ['256k', '#94a3b8']]
+      );
+      drawChipBox(ctx, mcuX, mcuY, 140, 108, `ESP32-C6 (ID=${nid})`, color,
+        [['5V/2A', '#ef4444'], ['GND', '#64748b'], ['IO6 RX', '#22d3ee'], ['IO7 TX', '#34d399'], ['IO2', color]],
+        [[`+${slotMs}ms`, color], ['CH6 / 32B', '#94a3b8']]
+      );
+      drawWire(ctx, [[radarX + 126, radarY + 33], [mcuX, mcuY + 33]], '#ef4444');
+      drawWire(ctx, [[radarX + 126, radarY + 48], [mcuX, mcuY + 48]], '#64748b');
+      drawWire(ctx, [[radarX + 126, radarY + 63], [mcuX, mcuY + 63]], '#22d3ee');
+      drawWire(ctx, [[radarX + 126, radarY + 78], [mcuX, mcuY + 78]], '#34d399');
+
+      ctx.save();
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1;
+      ctx.fillRect(radarX + 130, mcuY + 4, 60, 16);
+      ctx.strokeRect(radarX + 130, mcuY + 4, 60, 16);
+      ctx.fillStyle = '#fde68a'; ctx.font = '8px JetBrains Mono, monospace';
+      ctx.fillText('100uF+100n', radarX + 132, mcuY + 15);
+      ctx.restore();
+
+      const pulse = !fault && ((S.seq + nid) % 2 === 0 || S.t1True.moving);
+      drawLed(ctx, mcuX + 26, mcuY + 126, color, pulse, fault ? `N${nid} FLT` : `N${nid} +${slotMs}ms`);
+      drawWire(ctx, [[mcuX, mcuY + 93], [mcuX - 10, mcuY + 93], [mcuX - 10, mcuY + 126], [mcuX + 19, mcuY + 126]], color);
+      drawWire(ctx, [[mcuX + 140, mcuY + 40], ...wallPts], fault ? '#f43f5e' : color, true);
+    }
+
+    function drawOledLive(ctx, x, y) {
+      ctx.save();
+      ctx.fillStyle = '#0f294a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(x, y, 174, 110, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#020617'; ctx.fillRect(x + 8, y + 18, 158, 84);
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 8px JetBrains Mono, monospace';
+      ctx.fillText('GND  VCC(3V3)  SCL  SDA', x + 16, y + 12);
+
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1;
+      ctx.strokeRect(x + 14, y + 25, 68, 68);
+      // L2 markers on OLED: N1(0,5), N2(5,5), N3(0,2.5), N4(2.5,5)
+      if (S.nodeOnline[1]) { ctx.fillStyle = '#38bdf8'; ctx.fillRect(x + 14, y + 25, 4, 4); }
+      if (S.nodeOnline[2]) { ctx.fillStyle = '#fbbf24'; ctx.fillRect(x + 78, y + 25, 4, 4); }
+      if (S.nodeOnline[3]) { ctx.fillStyle = '#34d399'; ctx.fillRect(x + 14, y + 57, 4, 4); }
+      ctx.strokeStyle = '#a78bfa'; ctx.strokeRect(x + 46, y + 25, 4, 4);
+
+      const gx = x + 14 + (S.t1True.x / 5.0) * 68;
+      const gy = y + 93 - (S.t1True.y / 5.0) * 68;
+      ctx.strokeStyle = '#10b981'; ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2); ctx.stroke();
+
+      const oledT0 = S.tracks[0];
+      const oledT1 = S.tracks[1];
+      if (oledT0) {
+        const e1x = x + 14 + (oledT0.x[0] / 5.0) * 68;
+        const e1y = y + 93 - (oledT0.x[1] / 5.0) * 68;
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(e1x, e1y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      if (oledT1) {
+        const e2x = x + 14 + (oledT1.x[0] / 5.0) * 68;
+        const e2y = y + 93 - (oledT1.x[1] / 5.0) * 68;
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(e2x, e2y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      const rmse = S.sampleN ? Math.sqrt(S.ekfSqSum / S.sampleN) : 0;
+      const onlineN = [1, 2, 3].filter(id => S.nodeOnline[id]).length;
+      ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 9.5px JetBrains Mono, monospace';
+      ctx.fillText('OC27 L2', x + 92, y + 34);
+      ctx.fillText(`X:${oledT0 ? oledT0.x[0].toFixed(2) : '--'}m`, x + 92, y + 48);
+      ctx.fillText(`Y:${oledT0 ? oledT0.x[1].toFixed(2) : '--'}m`, x + 92, y + 60);
+      ctx.fillText(`RMSE:${rmse.toFixed(2)}`, x + 92, y + 72);
+      ctx.fillStyle = S.n4Hold ? '#a78bfa' : '#94a3b8';
+      ctx.fillText(S.n4Hold ? `HOLD:G${S.n4Gate}` : 'HOLD:OFF', x + 92, y + 84);
+      ctx.fillStyle = onlineN < 3 ? '#fbbf24' : '#34d399';
+      ctx.fillText(`ND:${onlineN} ${onlineN < 3 ? 'FLT' : 'OK'}`, x + 92, y + 96);
+      ctx.restore();
+    }
+
+    function drawAll() {
+      const c = document.getElementById('bench-canvas');
+      const ctx = c.getContext('2d');
+      const W = c.width, H = c.height;
+
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 30) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 30) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      // Canvas Banner
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.fillText('OVERCLOCK 2027 // TEAM XERO · 4-BOARD L2 CIRCUIT & 4x4 JOSEPH EKF', 20, 26);
+      ctx.fillStyle = '#38bdf8'; ctx.font = '10.5px JetBrains Mono, monospace';
+      ctx.fillText('3x ESP32-C6 (GPIO6/7 UART1, +4/+14/+24ms TDMA, 32B CRC16) -> ESP32-S3 HUB + N4 LD2410B UART + NPN S8050 + OPTO-RELAY', 20, 44);
+
+      // Pairwise Boresight Proof Pill (Zero 180-deg opposition)
+      ctx.fillStyle = '#0c162b'; ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.2;
+      ctx.fillRect(ROOM.x0 - 5, 620, ROOM.size + 10, 46);
+      ctx.strokeRect(ROOM.x0 - 5, 620, ROOM.size + 10, 46);
+      ctx.fillStyle = '#34d399'; ctx.font = 'bold 9.5px JetBrains Mono, monospace';
+      ctx.fillText('L2 ZERO-OPPOSITION GEOMETRY (Grid: >=1 100.0% | >=2 95.5% | N4 82.4%):', ROOM.x0 + 8, 637);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText('N1(0,5,-50d) vs N2(5,5,-130d)=80d | vs N3(0,2.5,0d)=50d/130d | N4(2.5,5,-90d)', ROOM.x0 + 8, 654);
+
+      // -----------------------------------------------------------------------
+      // HALLWAY OUTSIDE GLASS BAND (y = 5.0..5.55m -> Geofenced [0.05..4.95m])
+      // -----------------------------------------------------------------------
+      ctx.save();
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
+      ctx.strokeStyle = '#fb7185';
+      ctx.setLineDash([5, 4]);
+      ctx.fillRect(ROOM.x0, 82, ROOM.size, 48);
+      ctx.strokeRect(ROOM.x0, 82, ROOM.size, 48);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fda4af'; ctx.font = 'bold 9.5px JetBrains Mono, monospace';
+      ctx.fillText(`HALLWAY OUTSIDE GLASS (y > 5.0m) -- GEOFENCE MASKED [0.05..4.95m] (Rejected: ${S.hallwayRejected})`, ROOM.x0 + 10, 97);
+      S.hallwayCrowd.forEach((h) => {
+        const hp = m2px(h.x, h.y);
+        ctx.fillStyle = S.scenario === 'fault_crowd' ? '#f43f5e' : 'rgba(251, 113, 133, 0.5)';
+        ctx.font = 'bold 10px JetBrains Mono, monospace';
+        ctx.fillText('✕ HALL', hp.x - 16, hp.y + 4);
+      });
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // CENTER 5m x 5m ROOM COVERAGE FLOORPLAN
+      // -----------------------------------------------------------------------
+      ctx.save();
+      ctx.fillStyle = '#0b1222';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.fillRect(ROOM.x0, ROOM.y0, ROOM.size, ROOM.size);
+      ctx.strokeRect(ROOM.x0, ROOM.y0, ROOM.size, ROOM.size);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ROOM.x0, ROOM.y0, ROOM.size, ROOM.size);
+      ctx.clip();
+
+      // 1m grid
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let m = 1; m < 5; m++) {
+        const p = m2px(m, m);
+        ctx.beginPath(); ctx.moveTo(p.x, ROOM.y0); ctx.lineTo(p.x, ROOM.y0 + ROOM.size); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ROOM.x0, p.y); ctx.lineTo(ROOM.x0 + ROOM.size, p.y); ctx.stroke();
+      }
+
+      // Draw 3x +/-60 deg L2 24 GHz FOV Cones
+      for (const nid of [1, 2, 3]) {
+        const cfg = ROOM_NODES[nid];
+        const fault = (nid === 2 && S.n2Fault) || (nid === 3 && S.n3Fault);
+        const orig = m2px(cfg.x, cfg.y);
+        const rPx = 6.0 * (ROOM.size / 5.0);
+        const cAng = -cfg.bore; // flip Y
+        ctx.fillStyle = fault ? 'rgba(244, 63, 94, 0.08)' : `${cfg.color}18`;
+        ctx.strokeStyle = fault ? '#f43f5e' : cfg.color;
+        ctx.lineWidth = 1.4;
+        if (fault) ctx.setLineDash([6, 4]); else ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(orig.x, orig.y);
+        ctx.arc(orig.x, orig.y, rPx, cAng - Math.PI / 3, cAng + Math.PI / 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Draw N4 HLK-LD2410B 5.0m Micro-Motion Hold Gates at N-Mid (2.5, 5.0)
+      const n4Orig = m2px(2.5, 5.0);
+      const rGateStep = 0.75 * (ROOM.size / 5.0);
+      for (let g = 1; g <= 7; g++) {
+        const radPx = Math.min(5.0 * (ROOM.size / 5.0), g * rGateStep);
+        ctx.strokeStyle = S.n4Hold ? 'rgba(167, 139, 250, 0.28)' : 'rgba(100, 116, 139, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(n4Orig.x, n4Orig.y, radPx, Math.PI / 6, 5 * Math.PI / 6);
+        ctx.stroke();
+      }
+
+      // Trails
+      const drawPath = (pts, stroke, w) => {
+        if (pts.length < 2) return;
+        ctx.strokeStyle = stroke; ctx.lineWidth = w;
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const p = m2px(pt.x, pt.y);
+          if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+      };
+      drawPath(S.t1GtTrail, 'rgba(16, 185, 129, 0.55)', 2);
+      drawPath(S.t1Trail, '#22d3ee', 2.4);
+      drawPath(S.t2Trail, '#fde047', 2.0);
+
+      // Seated Target (N4 Hold)
+      if (S.seatedPresent) {
+        const stP = m2px(S.seatedPos.x, S.seatedPos.y);
+        ctx.fillStyle = S.n4Hold ? '#a78bfa' : '#64748b';
+        ctx.fillRect(stP.x - 6, stP.y - 6, 12, 12);
+        ctx.fillStyle = S.n4Hold ? '#ddd6fe' : '#94a3b8';
+        ctx.font = 'bold 9px JetBrains Mono, monospace';
+        ctx.fillText(S.n4Hold ? `T3 Seated (N4 G${S.n4Gate})` : 'T3 Seated (Out of N4 Cone)', stP.x + 10, stP.y + 4);
+      }
+
+      // Moving Crossing Targets T1 & T2
+      const gt1 = m2px(S.t1True.x, S.t1True.y);
+      ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(gt1.x, gt1.y, 10, 0, Math.PI * 2); ctx.stroke();
+      const dT0 = S.tracks.find(t => t.id === S.gtTrackId.t1) || S.tracks[0];
+      if (dT0) {
+        const e1 = m2px(dT0.x[0], dT0.x[1]);
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(e1.x, e1.y, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cffafe'; ctx.fillText(`T1 (#${dT0.id})`, e1.x + 9, e1.y - 5);
+      }
+
+      if (S.scenario !== 'static_hold') {
+        const gt2 = m2px(S.t2True.x, S.t2True.y);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.arc(gt2.x, gt2.y, 9, 0, Math.PI * 2); ctx.stroke();
+        const dT1 = S.tracks.find(t => t.id === S.gtTrackId.t2) || S.tracks[1];
+        if (dT1) {
+          const e2 = m2px(dT1.x[0], dT1.x[1]);
+          ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(e2.x, e2.y, 5.0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fef08a'; ctx.fillText(`T2 (#${dT1.id})`, e2.x + 9, e2.y + 10);
+        }
+      }
+
+      ctx.restore(); // End clip
+
+      // L2 Radar Node Dots on Room Perimeter
+      for (const nid of [1, 2, 3, 4]) {
+        const cfg = ROOM_NODES[nid];
+        const p = m2px(cfg.x, cfg.y);
+        const flt = (nid === 2 && S.n2Fault) || (nid === 3 && S.n3Fault);
+        ctx.fillStyle = flt ? '#f43f5e' : cfg.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#070b14'; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillText('0m', ROOM.x0 - 4, ROOM.y0 + ROOM.size + 14);
+      ctx.fillText('2.5m', ROOM.x0 + ROOM.size / 2 - 12, ROOM.y0 + ROOM.size + 14);
+      ctx.fillText('5.0m (N3 W-Mid left, N4 N-Mid top)', ROOM.x0 + ROOM.size - 195, ROOM.y0 + ROOM.size + 14);
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // LEFT SIDE HARDWARE: N1 NW(0,5) & N3 W-Mid(0,2.5)
+      // -----------------------------------------------------------------------
+      const pN1 = m2px(0, 5), pN2 = m2px(5, 5), pN3 = m2px(0, 2.5), pN4 = m2px(2.5, 5);
+      drawEdgeStation(ctx, {
+        radarX: 14, radarY: 112, mcuX: 204, mcuY: 107,
+        nid: 1, wallPts: [[pN1.x, pN1.y]], fault: false, color: '#38bdf8', mirrored: false
+      });
+      drawEdgeStation(ctx, {
+        radarX: 14, radarY: 365, mcuX: 204, mcuY: 360,
+        nid: 3, wallPts: [[pN3.x, pN3.y]], fault: S.n3Fault, color: '#34d399', mirrored: false
+      });
+
+      // -----------------------------------------------------------------------
+      // RIGHT TOP HARDWARE: N2 NE(5,5)
+      // -----------------------------------------------------------------------
+      drawEdgeStation(ctx, {
+        radarX: 1094, radarY: 88, mcuX: 884, mcuY: 83,
+        nid: 2, wallPts: [[pN2.x, pN2.y]], fault: S.n2Fault, color: '#fbbf24', mirrored: true
+      });
+
+      // -----------------------------------------------------------------------
+      // RIGHT HARDWARE: N4 N-Mid(2.5,5) + ESP32-S3 HUB + OLED + OPTO-RELAY + S8050
+      // -----------------------------------------------------------------------
+      const n4X = 884, n4Y = 260;
+      drawChipBox(ctx, n4X, n4Y, 174, 92, 'N4: HLK-LD2410B (5.0m)', '#a78bfa',
+        [['OUT->IO5', '#a78bfa'], ['TX->IO18', '#a78bfa'], ['5V+Caps', '#ef4444']],
+        [['0.75m', '#a78bfa'], ['HOLD', S.n4Hold ? '#34d399' : '#64748b']]
+      );
+      // Clean dashed route from N4 box up around the hallway glass band to N-Mid(2.5,5)
+      drawWire(ctx, [[n4X, n4Y + 35], [858, n4Y + 35], [858, 66], [pN4.x, 66], [pN4.x, pN4.y]], '#a78bfa', true);
+
+      const hubX = 884, hubY = 392;
+      drawChipBox(ctx, hubX, hubY, 174, 168, 'ESP32-S3 HUB', '#22d3ee',
+        [['IO5 N4_OUT', '#a78bfa'], ['IO18 RX', '#a78bfa'], ['IO17 TX', '#a78bfa'], ['IO8 SDA', '#38bdf8'], ['IO9 SCL', '#facc15'], ['IO4 RLY', '#fb7185'], ['IO6->1k', '#c084fc'], ['5V/2A+', '#ef4444']],
+        [['0-2ms BCN', '#22d3ee'], ['Ch6 Queue', '#22d3ee'], ['NN+EKF', '#34d399']]
+      );
+      drawWire(ctx, [[n4X + 70, n4Y + 92], [hubX + 70, hubY]], '#a78bfa');
+
+      // 5V / >=2A Rail Note Pill below Hub
+      ctx.save();
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.2;
+      ctx.fillRect(hubX, hubY + 178, 174, 38);
+      ctx.strokeRect(hubX, hubY + 178, 174, 38);
+      ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 8.5px JetBrains Mono, monospace';
+      ctx.fillText('5V / >=2A REGULATED RAILS', hubX + 8, hubY + 193);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '8px JetBrains Mono, monospace';
+      ctx.fillText('Mesh ~0.95-1.15A avg | >800mA req', hubX + 8, hubY + 207);
+      ctx.restore();
+
+      // Live SSD1306 OLED (3.3V I2C)
+      drawOledLive(ctx, 1146, 250);
+      drawWire(ctx, [[hubX + 174, hubY + 80], [1116, hubY + 80], [1116, 236], [1230, 236], [1230, 250]], '#38bdf8');
+      drawWire(ctx, [[hubX + 174, hubY + 95], [1124, hubY + 95], [1124, 243], [1206, 243], [1206, 250]], '#facc15');
+
+      // 3.3V Opto-Relay + ZONE LED Load (Confirmed Detection + 2.0s Hysteresis)
+      const occ = S.occupied;
+      drawChipBox(ctx, 1146, 392, 160, 88, '3.3V OPTO-RELAY', '#fb7185',
+        [['IN<-IO4', '#fb7185'], ['VCC 3V3', '#ef4444'], ['GND', '#64748b']],
+        [['COM', '#ef4444'], ['NO', '#fbbf24'], [occ ? 'CLOSED' : 'OPEN', occ ? '#34d399' : '#64748b']]
+      );
+      drawWire(ctx, [[hubX + 174, hubY + 112], [1146, 424]], '#fb7185');
+      drawLed(ctx, 1280, 520, '#f43f5e', occ, occ ? 'ZONE ON' : 'ZONE OFF');
+      drawWire(ctx, [[1306, 440], [1328, 440], [1328, 520], [1287, 520]], '#fbbf24');
+
+      // 1k + NPN S8050 Buzzer Driver Stage + Buzzer
+      ctx.save();
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 1.4;
+      ctx.fillRect(1146, 514, 96, 40);
+      ctx.strokeRect(1146, 514, 96, 40);
+      ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 8.5px JetBrains Mono, monospace';
+      ctx.fillText('1k + NPN S8050', 1152, 530);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '8px JetBrains Mono, monospace';
+      ctx.fillText('Safe Piezo Drive', 1152, 545);
+      drawWire(ctx, [[hubX + 174, hubY + 128], [1146, 532]], '#c084fc');
+
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = S.buzzerFlash > 0 ? '#c084fc' : '#475569'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(1194, 594, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = S.buzzerFlash > 0 ? '#e879f9' : '#94a3b8';
+      ctx.font = 'bold 11px JetBrains Mono, monospace'; ctx.textAlign = 'center';
+      ctx.fillText(S.buzzerFlash > 0 ? '♪' : 'BZ', 1194, 598);
+      drawWire(ctx, [[1194, 554], [1194, 578]], '#c084fc');
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // WIRELESS ESP-NOW ARCS + ANIMATED 32B TDMA & 4B BEACON PACKETS
+      // -----------------------------------------------------------------------
+      const rfRoutes = {
+        1: { p0: [344, 145], cp: [620, 40],  p1: [hubX + 35, hubY], color: '#38bdf8', off: false },
+        2: { p0: [884, 120], cp: [865, 250], p1: [hubX + 115, hubY], color: '#fbbf24', off: S.n2Fault },
+        3: { p0: [344, 415], cp: [600, 685], p1: [hubX, hubY + 110], color: '#34d399', off: S.n3Fault }
+      };
+
+      for (const nid of [1, 2, 3]) {
+        const r = rfRoutes[nid];
+        ctx.save();
+        ctx.strokeStyle = r.off ? 'rgba(244, 63, 94, 0.35)' : `${r.color}55`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(r.p0[0], r.p0[1]);
+        ctx.quadraticCurveTo(r.cp[0], r.cp[1], r.p1[0], r.p1[1]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      S.packets = S.packets.filter(p => p.prog <= 1.0);
+      for (const pkt of S.packets) {
+        if (pkt.kind === 'beacon') {
+          const rad = 18 + pkt.prog * 44;
+          ctx.save();
+          ctx.strokeStyle = `rgba(34, 211, 238, ${Math.max(0, 0.7 - pkt.prog * 0.7)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(hubX + 87, hubY + 84, rad, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          pkt.prog += 0.1;
+          continue;
+        }
+        const r = rfRoutes[pkt.nid];
+        const t = pkt.prog;
+        const x = (1 - t) * (1 - t) * r.p0[0] + 2 * (1 - t) * t * r.cp[0] + t * t * r.p1[0];
+        const y = (1 - t) * (1 - t) * r.p0[1] + 2 * (1 - t) * t * r.cp[1] + t * t * r.p1[1];
+        ctx.save();
+        ctx.fillStyle = '#070b14'; ctx.strokeStyle = r.color; ctx.lineWidth = 1.4;
+        ctx.fillRect(x - 24, y - 9, 48, 18);
+        ctx.strokeRect(x - 24, y - 9, 48, 18);
+        ctx.fillStyle = r.color; ctx.font = 'bold 8.5px JetBrains Mono, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(`N${pkt.nid} 32B`, x, y + 3);
+        ctx.restore();
+        pkt.prog += 0.08;
+      }
+
+      drawErrChart();
+      const ekfRmse = S.sampleN ? Math.sqrt(S.ekfSqSum / S.sampleN) : 0;
+      const t2Rmse = S.t2SampleN ? Math.sqrt(S.t2SqSum / S.t2SampleN) : 0;
+      const singleRmse = S.singleSampleN ? Math.sqrt(S.singleSqSum / S.singleSampleN) : 0;
+      document.getElementById('kpi-ekf').textContent = `${ekfRmse.toFixed(3)} m`;
+      document.getElementById('kpi-t2').textContent = `${t2Rmse.toFixed(3)} m`;
+      document.getElementById('kpi-single').textContent = `${singleRmse.toFixed(3)} m`;
+      document.getElementById('kpi-idsw').textContent = `${S.idSwitches}`;
+      const onlineN = [1, 2, 3].filter(id => S.nodeOnline[id]).length;
+      const activeN = onlineN < 3 ? `ND:${onlineN} FLT` : 'ND:3 OK';
+      const confTracks = S.tracks.filter(t => t.confirmed && t.active);
+      const tFirst = confTracks[0] || S.tracks[0];
+      const vStr = tFirst ? `v=(${tFirst.x[2].toFixed(2)},${tFirst.x[3].toFixed(2)})` : 'v=(0,0)';
+      document.getElementById('kpi-status').textContent =
+        `${activeN} | ${occ ? 'RELAY ON' : 'IDLE'} | TRK:${confTracks.length} ${vStr} | SEQ:${S.nodeSeq[1]} AGE:${S.nodeLastAgeMs[1]}ms | CRC_ERR:${S.crcErrors} STALE:${S.staleRejected} HALL:${S.hallwayRejected}`;
+      document.getElementById('serial-log').textContent = S.serialLines.join('\n');
+      const sl = document.getElementById('serial-log');
+      sl.scrollTop = sl.scrollHeight;
+    }
+
+    function drawErrChart() {
+      const c = document.getElementById('err-canvas');
+      const ctx = c.getContext('2d');
+      const W = c.width, H = c.height;
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+      const padL = 42, padR = 14, padT = 18, padB = 28;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      const maxY = 1.2;
+
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+      for (const g of [0, 0.3, 0.6, 0.9, 1.2]) {
+        const y = padT + ph * (1 - g / maxY);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '9px JetBrains Mono, monospace';
+        ctx.fillText(`${g.toFixed(1)}m`, 6, y + 3);
+      }
+
+      const yGate = padT + ph * (1 - 0.5 / maxY);
+      ctx.strokeStyle = '#10b981'; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, yGate); ctx.lineTo(padL + pw, yGate); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const plotArr = (arr, color, lw) => {
+        if (arr.length < 2) return;
+        ctx.strokeStyle = color; ctx.lineWidth = lw;
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = padL + (i / (arr.length - 1)) * pw;
+          const y = padT + ph * (1 - Math.min(maxY, v) / maxY);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+      plotArr(S.histSingleErr, '#fbbf24', 1.4);
+      plotArr(S.histT2Err, '#fde047', 1.8);
+      plotArr(S.histEkfErr, '#22d3ee', 2.4);
+
+      ctx.fillStyle = '#e2e8f0'; ctx.font = '9.5px JetBrains Mono, monospace';
+      ctx.fillText('Cyan: T1 Mesh EKF   Yellow: T2 Mesh EKF   Amber: Single Radar   Green Dashed: 0.50m Target', padL, H - 7);
+    }
+
+    function exportCompositePng() {
+      const bench = document.getElementById('bench-canvas');
+      const link = document.createElement('a');
+      link.download = `OVERCLOCK_2027_L2_4Board_${S.scenario}.png`;
+      link.href = bench.toDataURL('image/png');
+      link.click();
+    }
+
+    document.getElementById('bench-canvas').addEventListener('click', (e) => {
+      const c = document.getElementById('bench-canvas');
+      const rect = c.getBoundingClientRect();
+      const sx = (e.clientX - rect.left) * (c.width / rect.width);
+      const sy = (e.clientY - rect.top) * (c.height / rect.height);
+      const rx = (sx - ROOM.x0) / (ROOM.size / 5.0);
+      const ry = 5.0 - (sy - ROOM.y0) / (ROOM.size / 5.0);
+      if (isInsideRoomGeofence(rx, ry)) {
+        S.seatedPos = { x: rx, y: ry };
+        if (S.scenario === 'static_hold') {
+          S.t1True = { x: rx, y: ry, vx: 0, vy: 0, moving: false };
+          if (S.tracks[0]) { S.tracks[0].x[0] = rx; S.tracks[0].x[1] = ry; }
+        }
+      }
+    });
+
+    let lastTs = 0, acc = 0;
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.1, (ts - lastTs) / 1000.0);
+      lastTs = ts;
+      if (S.running) {
+        acc += dt;
+        while (acc >= 0.1) { stepSim(0.1); acc -= 0.1; }
+      }
+      drawAll();
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = () => {
+      updateButtons();
+      resetSim();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

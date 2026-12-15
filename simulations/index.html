@@ -1,0 +1,2495 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OVERCLOCK 2027 — ESP32 mmWave Mesh BOM & 2D EKF Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              950: '#070b14',
+              900: '#0d1322',
+              850: '#121a2e',
+              800: '#182238',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #070b14;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom scrollbar for code blocks */
+    pre::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    pre::-webkit-scrollbar-track {
+      background: #0d1322;
+      border-radius: 6px;
+    }
+    pre::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased grid-bg selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Toast Notification Banner (replaces alert()) -->
+  <div id="toast-banner" class="fixed bottom-5 right-5 z-50 hidden max-w-md rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur-md transition-all duration-300">
+    <div class="flex items-start gap-3">
+      <span id="toast-icon" class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-500/20 text-cyan-400 font-bold">✓</span>
+      <div>
+        <p id="toast-title" class="font-semibold text-cyan-300">Action Complete</p>
+        <p id="toast-msg" class="text-xs text-slate-300 mt-0.5">Ready.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exported PPT Image Preview Modal -->
+  <div id="export-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-4xl rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <span class="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-400">300-DPI EQUIVALENT COMPOSITE</span>
+          <h3 class="mt-1 text-lg font-bold text-white">Composite Simulation Figure Ready</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="modal-download-link" download="OVERCLOCK_2027_Simulation_Result.png" class="cursor-pointer rounded-xl bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition">
+            Download PNG Again
+          </a>
+          <button onclick="closeExportModal()" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">
+            Close
+          </button>
+        </div>
+      </div>
+      <div class="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+        <img id="exported-preview-img" alt="Exported Simulation Composite" class="w-full h-auto" />
+      </div>
+      <p class="mt-3 text-xs text-slate-400">
+        Export this composite figure as a high-resolution PNG for reports or presentations. Run both the <strong>Normal</strong> and <strong>Fault</strong> cases to compare tracker and failover behavior.
+      </p>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/10 text-cyan-400 shadow-inner">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-md bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-cyan-400">OVERCLOCK 2027 // CH-01 OPEN INNOVATION | TEAM XERO</span>
+            <span class="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-400">MODEL B: ₹5,662 CORE | ₹6,582 COMPLETE KIT</span>
+          </div>
+          <h1 class="mt-0.5 text-base font-extrabold tracking-tight text-white sm:text-lg">
+            Device-Free 2D Presence Mesh: Multi-Model BOM &amp; 4×4 Joseph EKF Software Simulator
+          </h1>
+        </div>
+      </div>
+
+      <!-- Primary Navigation Tabs -->
+      <nav class="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+        <button id="tab-btn-sim" onclick="switchTab('sim')" class="tab-btn rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition">
+          1. Live 2D EKF Simulation
+        </button>
+        <button id="tab-btn-bom" onclick="switchTab('bom')" class="tab-btn rounded-lg px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          2. Separate Models BOM &amp; Winner
+        </button>
+        <button id="tab-btn-code" onclick="switchTab('code')" class="tab-btn rounded-lg px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          3. Python &amp; Firmware Code
+        </button>
+        <button id="tab-btn-circuit" onclick="switchTab('circuit')" class="tab-btn rounded-lg px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          4. Built Circuit &amp; Wokwi Sim
+        </button>
+        <a href="circuit_room_sim.html" class="rounded-lg bg-emerald-500/20 border border-emerald-500/50 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/30 transition">
+          5. L2 4-Board Circuit Workbench ↗
+        </a>
+        <a href="https://wokwi.com/projects/483407806054626305" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-amber-500/20 border border-amber-500/50 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition">
+          6. Live Wokwi Sim Link ↗
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: INTERACTIVE 2D PHYSICS & EKF SIMULATION                        -->
+    <!-- ===================================================================== -->
+    <section id="tab-sim" class="space-y-5">
+
+      <!-- Simulation Control Toolbar -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/85 p-4 shadow-xl">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-end">
+          
+          <!-- Scenario Selector -->
+          <div class="lg:col-span-4">
+            <label for="scenario-select" class="block font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+              Test Scenario (Normal &amp; Fault Cases)
+            </label>
+            <select id="scenario-select" onchange="changeScenario()" class="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-medium text-white focus:border-cyan-500 focus:outline-none">
+              <option value="normal">Normal: 2 Moving + 1 Seated Occupant (3-Track + N4 Hold)</option>
+              <option value="two_person_cross">2-Person Crossing (Batch Association + ID Switch Check)</option>
+              <option value="three_targets">3 Simultaneous People (Max Tracks = 3)</option>
+              <option value="fault_occlusion">Fault A: N2 Radar Occlusion (LOS Drop -> N1+N3)</option>
+              <option value="fault_dual">Fault B: Two-Node Dropout (N2+N3 Off -> Single N1)</option>
+              <option value="fault_crowd">Fault C: Exterior Hallway Crowd (Geofence Gating)</option>
+              <option value="static_hold">Stress Case: All Motionless (LD2410B Hold + Hub 2s)</option>
+              <option value="fault_n4">Fault D: N4 LD2410B Sensor Fault (UART Silence)</option>
+              <option value="conceptual_interference">Conceptual 24 GHz Overlap Penalty (1.45x Noise)</option>
+            </select>
+          </div>
+
+          <!-- Room Size & Speed -->
+          <div class="grid grid-cols-2 gap-3 lg:col-span-3">
+            <div>
+              <label for="room-select" class="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Room Geometry
+              </label>
+              <select id="room-select" onchange="changeRoomSize()" class="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-medium text-white focus:border-cyan-500 focus:outline-none">
+                <option value="4">4m × 4m Demo Booth</option>
+                <option value="5" selected>5m × 5m Room</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Playback
+              </label>
+              <div class="mt-1.5 flex items-center gap-1.5">
+                <button id="btn-play-pause" onclick="togglePlay()" class="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-bold text-white hover:bg-slate-700 transition">
+                  Pause
+                </button>
+                <button onclick="resetSimulation()" class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition" title="Reset Simulation">
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay Checkboxes -->
+          <div class="flex flex-wrap items-center gap-3 lg:col-span-3">
+            <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+              <input id="chk-fov" type="checkbox" checked class="h-3.5 w-3.5 rounded accent-cyan-500" />
+              <span>Radar FoV (±60°)</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+              <input id="chk-raw" type="checkbox" checked class="h-3.5 w-3.5 rounded accent-cyan-500" />
+              <span>Raw Scatter</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-xs text-rose-200">
+              <input id="chk-rti" type="checkbox" class="h-3.5 w-3.5 rounded accent-rose-500" />
+              <span>Wi-Fi RTI Blur Overlay</span>
+            </label>
+          </div>
+
+          <!-- Export Button -->
+          <div class="lg:col-span-2">
+            <button onclick="exportPPTFigure()" class="w-full rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 px-3.5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 hover:from-cyan-400 hover:to-emerald-400 transition">
+              Export Composite Figure
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- KPI Telemetry Strip -->
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] uppercase text-slate-400">Fused EKF 2D RMSE</span>
+            <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-400">MODEL B</span>
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="kpi-ekf-rmse" class="font-mono text-2xl font-extrabold text-cyan-400">0.31 m</span>
+            <span class="text-xs text-slate-400">target &lt;0.50m</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] uppercase text-slate-400">6-Link RTI Multi-Frame RMSE</span>
+            <span class="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400">SYNTHETIC W-MAT</span>
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="kpi-rti-rmse" class="font-mono text-2xl font-extrabold text-rose-400">2.14 m</span>
+            <span id="kpi-rti-sub" class="text-[11px] text-slate-400">40f 1-to-1 | 1-vox: --m</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] uppercase text-slate-400">ESP-NOW TDMA Bus</span>
+            <span class="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-400">40 ms CYCLE</span>
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="kpi-bus-rate" class="font-mono text-2xl font-extrabold text-white">19.20 kbps</span>
+            <span class="text-xs text-slate-400">7.68k @ 10Hz unique</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] uppercase text-slate-400">Static Presence Hold</span>
+            <span id="kpi-static-badge" class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-400">LD2410 ACTIVE</span>
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="kpi-static-status" class="font-mono text-lg font-extrabold text-emerald-400">LOCKED (Gate 3)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Workspace: 2D Spatial Canvas + Right Charts -->
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+
+        <!-- Left 7 Cols: Interactive 2D Room & Radar Floorplan -->
+        <div class="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl lg:col-span-7">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-white">2D Spatial Floorplan &amp; Multi-Radar EKF Fusion</h2>
+              <p id="scenario-desc" class="text-xs text-slate-400">
+                3× HLK-LD2450 corner radars (N1–N3) track moving targets; N4 HLK-LD2410 holds stationary occupant at (3.6m, 1.4m). Click room to reposition static target.
+              </p>
+            </div>
+            <div class="flex items-center gap-3 font-mono text-[11px]">
+              <span class="flex items-center gap-1.5 text-emerald-400"><span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>Ground Truth</span>
+              <span class="flex items-center gap-1.5 text-cyan-400"><span class="h-2.5 w-2.5 rounded-full bg-cyan-400"></span>EKF Fused (x,y)</span>
+              <span class="flex items-center gap-1.5 text-amber-400"><span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>Raw Radar</span>
+            </div>
+          </div>
+
+          <div id="floorplan-wrapper" class="relative aspect-square w-full max-h-[520px] overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+            <canvas id="floorplan-canvas"></canvas>
+          </div>
+
+          <!-- Live Tracked Target Table -->
+          <div class="mt-3 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80">
+            <table class="w-full text-left font-mono text-xs">
+              <thead class="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                <tr>
+                  <th class="px-3 py-2">Target / Track</th>
+                  <th class="px-3 py-2">Motion State</th>
+                  <th class="px-3 py-2">True (x, y)</th>
+                  <th class="px-3 py-2">EKF (x, y | vx, vy)</th>
+                  <th class="px-3 py-2">2D Error</th>
+                  <th class="px-3 py-2">Active Nodes / Freshness</th>
+                </tr>
+              </thead>
+              <tbody id="target-table-body" class="divide-y divide-slate-800/70 text-slate-200">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: Error Plots, TDMA Schedule & Engineering Insights -->
+        <div class="flex flex-col gap-5 lg:col-span-5">
+
+          <!-- Real-Time RMSE Chart -->
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl">
+            <div class="mb-2 flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white">Real-Time 2D Localization RMSE (m)</h3>
+                <p class="text-xs text-slate-400">Fused EKF Mesh vs Single Radar vs Pure Wi-Fi RTI</p>
+              </div>
+              <span id="sim-clock" class="rounded-md bg-slate-800 px-2 py-1 font-mono text-xs text-cyan-300">t = 0.0s</span>
+            </div>
+            <div class="h-48 w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+              <canvas id="rmse-canvas"></canvas>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+              <span class="text-cyan-400">━ Model B Batch 4×4 Joseph EKF (Max 3 Tracks)</span>
+              <span class="text-amber-400">┄ Single LD2450</span>
+              <span class="text-rose-400">┈ Idealized 6-Link W-Matrix RTI (40f RMSE)</span>
+            </div>
+          </div>
+
+          <!-- TDMA ESP-NOW Node Health & Slot Monitor -->
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl">
+            <div class="mb-3 flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white">Coordinator-Polled TDMA ESP-NOW Mesh</h3>
+                <p class="text-xs text-slate-400">40 ms cycle: 0–2 ms Beacon, +4/+14/+24 ms slots, 32–40 ms guard (32B + CRC-16)</p>
+              </div>
+              <span class="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-400">CH-6 LOCKED</span>
+            </div>
+            <div id="node-status-grid" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Key Takeaways Box -->
+          <div class="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-950/30 to-slate-900 p-4">
+            <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-cyan-300">
+              Paper-to-System Audit (arXiv:1302.4720 → Model B)
+            </h3>
+            <ul class="mt-2 space-y-1.5 text-xs text-slate-300 leading-relaxed">
+              <li><strong class="text-white">1. Why 4-Node RTI Fails:</strong> The paper (`arXiv:1302.4720`) achieves 0.45–0.55 m average tracking error (2–4 targets) using 20–30+ RF nodes (`190+` links). Scaling down to 4 nodes leaves only 6 links vs 100 voxels (live Tikhonov solver above blurs to ~1.5–2.5 m), whereas Model B 24 GHz 4×4 Joseph EKF tracks at 0.21 m penalized RMSE (0.17–0.19 m cond., synthetic noise check).</li>
+              <li><strong class="text-white">2. Solves Stationary Blindness:</strong> `HLK-LD2450` tracks moving targets while `N4 HLK-LD2410B` (`Serial1` UART + `GPIO 5`) provides room-level hold for motionless seated occupants (82.4% geometric 5 m floor coverage).</li>
+              <li><strong class="text-white">3. Fault &amp; Hallway Resilience:</strong> Non-opposing L2 poses (0°/50°/130°, zero 180° pairs) + `[0.05..4.95 m]` geofence isolate hallway traffic and survive single-node dropout.</li>
+            </ul>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: SEPARATE MODELS BOM COMPARISON & WINNING BOM                   -->
+    <!-- ===================================================================== -->
+    <section id="tab-bom" class="hidden space-y-6">
+
+      <!-- Winner Announcement Banner -->
+      <div class="rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-cyan-950/40 p-5 shadow-xl">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-md bg-emerald-500 px-2.5 py-0.5 font-mono text-xs font-extrabold text-slate-950">SELECTED OPTIMAL MODEL</span>
+              <span class="font-mono text-xs text-emerald-300">BEST ACCURACY-TO-COST RATIO FOR OVERCLOCK 2027</span>
+            </div>
+            <h2 class="mt-2 text-xl font-extrabold text-white">
+              Model B: Hybrid 3-Corner mmWave (HLK-LD2450) + Static Fill-In (HLK-LD2410B) ESP-NOW Mesh
+            </h2>
+            <p class="mt-1 max-w-3xl text-xs text-slate-300 leading-relaxed">
+              At <strong class="text-emerald-300">₹5,662 core electronics</strong> (<strong class="text-white">₹6,582 complete bench build</strong> with OLED, 3.3V opto-relay, NPN S8050 buzzer, perfboards &amp; PSU leads; excl. external 5V/2A+ banks), Model B achieves <strong class="text-cyan-300">0.21 m penalized simulated EKF RMSE (0.17–0.19 m conditional)</strong> plus <strong class="text-cyan-300">N4 room-level static hold over 82.4% of the 5 m floor geometry</strong>—saving ₹1,019 over 4× LD2450 (no dedicated static sensor) and ₹11,381+ over tagged UWB RTLS.
+            </p>
+          </div>
+          <div class="shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 p-3.5 text-right font-mono">
+            <div class="text-[11px] uppercase text-slate-400">Core Electronics BOM</div>
+            <div class="text-2xl font-extrabold text-emerald-400">₹5,662</div>
+            <div class="text-[11px] text-slate-400">Full On-Site Kit: ₹6,582</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Separate Models Comparison Matrix -->
+      <div>
+        <h3 class="mb-3 text-base font-bold text-white">Side-by-Side Comparison of All 4 Candidate Hardware Models</h3>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+
+          <!-- Model A -->
+          <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-slate-400">MODEL A</span>
+                <span class="rounded bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-400">REJECTED</span>
+              </div>
+              <h4 class="mt-1.5 text-sm font-bold text-white">Pure Wi-Fi CSI / RSSI RTI Mesh</h4>
+              <p class="mt-1 font-mono text-lg font-extrabold text-slate-200">₹2,476 – ₹3,325</p>
+              <p class="mt-2 text-xs text-slate-400">4× ESP32-C6 Mini (+ optional ESP32-S3 hub), relying solely on 2.4 GHz RSSI links or `esp-csi`.</p>
+              <ul class="mt-3 space-y-1.5 border-t border-slate-800 pt-3 text-xs text-slate-300">
+                <li><span class="text-slate-500">2D Accuracy:</span> <strong class="text-rose-400">~1.5 – 3.0 m</strong> (underdetermined)</li>
+                <li><span class="text-slate-500">Multi-Target:</span> Collapses / ghost MPCs</li>
+                <li><span class="text-slate-500">Static Hold:</span> Fragile baseline drift</li>
+                <li><span class="text-slate-500">Hall Risk:</span> High (2.4 GHz congestion + C6 CSI heap bug)</li>
+              </ul>
+            </div>
+            <div class="mt-4 rounded-lg bg-slate-950 p-2.5 text-[11px] text-slate-400">
+              Rejected: sparse 4-node Wi-Fi RSS is underdetermined for multi-target 2D tracking.
+            </div>
+          </div>
+
+          <!-- Model B (WINNER) -->
+          <div class="flex flex-col justify-between rounded-2xl border-2 border-emerald-500 bg-slate-900 p-4 shadow-lg shadow-emerald-500/10">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-emerald-400">MODEL B (WINNER)</span>
+                <span class="rounded bg-emerald-500 px-2 py-0.5 font-mono text-[10px] font-extrabold text-slate-950">BEST PICK</span>
+              </div>
+              <h4 class="mt-1.5 text-sm font-bold text-white">3× LD2450 + 1× LD2410B Hybrid Mesh</h4>
+              <p class="mt-1 font-mono text-lg font-extrabold text-emerald-400">₹5,662 Core <span class="text-xs font-normal text-slate-400">(₹6,582 Full)</span></p>
+              <p class="mt-2 text-xs text-slate-300">3 non-opposing 2D radars (3× C6 Mini on GPIO 6/7 over TDMA ESP-NOW) + 1 static radar (N4 wired directly to ESP32-S3 hub Serial1/GPIO 5).</p>
+              <ul class="mt-3 space-y-1.5 border-t border-slate-800 pt-3 text-xs text-slate-200">
+                <li><span class="text-slate-400">2D Accuracy:</span> <strong class="text-emerald-400">0.21 m penalized</strong> (0.17–0.19 m cond., 60-run sim)</li>
+                <li><span class="text-slate-400">Multi-Target:</span> Up to 3 moving + static zone</li>
+                <li><span class="text-slate-400">Static Presence:</span> <strong class="text-emerald-400">Dedicated N4</strong> (82.4% 5 m floor coverage)</li>
+                <li><span class="text-slate-400">Hall Risk:</span> <strong class="text-emerald-400">Low</strong> ([0.05..4.95m] geofence)</li>
+              </ul>
+            </div>
+            <div class="mt-4 rounded-lg bg-emerald-950/50 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-200">
+              Optimal balance: full 2D tracking + motionless hold at lowest viable cost.
+            </div>
+          </div>
+
+          <!-- Model C -->
+          <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-cyan-400">MODEL C</span>
+                <span class="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300">RUNNER-UP</span>
+              </div>
+              <h4 class="mt-1.5 text-sm font-bold text-white">Full 4-Corner HLK-LD2450 Mesh</h4>
+              <p class="mt-1 font-mono text-lg font-extrabold text-slate-200">₹6,681 Core <span class="text-xs font-normal text-slate-400">(₹7,601 Full)</span></p>
+              <p class="mt-2 text-xs text-slate-400">4 corner HLK-LD2450 trajectory radars + 4× ESP32-C6 Mini + 1× ESP32-S3 coordinator.</p>
+              <ul class="mt-3 space-y-1.5 border-t border-slate-800 pt-3 text-xs text-slate-300">
+                <li><span class="text-slate-500">2D Accuracy:</span> <strong class="text-cyan-300">~0.25 – 0.40 m</strong> (99.5% 4-node)</li>
+                <li><span class="text-slate-500">Multi-Target:</span> Up to 3 moving targets</li>
+                <li><span class="text-slate-500">Static Hold:</span> <strong class="text-amber-400">Weak</strong> (loses motionless seated users)</li>
+                <li><span class="text-slate-500">Hall Risk:</span> Low (1 extra node to solder)</li>
+              </ul>
+            </div>
+            <div class="mt-4 rounded-lg bg-slate-950 p-2.5 text-[11px] text-slate-400">
+              Costs ₹1,019 more than Model B without dedicated stationary-presence coverage.
+            </div>
+          </div>
+
+          <!-- Model D -->
+          <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-slate-400">MODEL D</span>
+                <span class="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-400">TAGGED / COSTLY</span>
+              </div>
+              <h4 class="mt-1.5 text-sm font-bold text-white">UWB RTLS Mesh (BU01 / DWM1000)</h4>
+              <p class="mt-1 font-mono text-lg font-extrabold text-slate-200">₹17,043 – ₹19,971</p>
+              <p class="mt-2 text-xs text-slate-400">4 UWB anchors + 1 active UWB target tag + 4× ESP32-C6 Mini controllers.</p>
+              <ul class="mt-3 space-y-1.5 border-t border-slate-800 pt-3 text-xs text-slate-300">
+                <li><span class="text-slate-500">2D Accuracy:</span> <strong class="text-cyan-300">~0.10 m (10 cm)</strong> TWR/TDoA</li>
+                <li><span class="text-slate-500">Device-Free?:</span> <strong class="text-rose-400">No — requires active tag</strong></li>
+                <li><span class="text-slate-500">Static Hold:</span> Yes (active transponder)</li>
+                <li><span class="text-slate-500">Cost Penalty:</span> <strong class="text-rose-400">3.0× Model B budget</strong></li>
+              </ul>
+            </div>
+            <div class="mt-4 rounded-lg bg-slate-950 p-2.5 text-[11px] text-slate-400">
+              Not device-free; reserve only if pivoting to CH-03 PS-04 tagged hospital assets.
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Detailed Itemized BOM Table for Winning Model B -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-white">Itemized Bill of Materials — Model B (Indicative Dec 2026 Indian Pricing)</h3>
+            <p class="text-xs text-slate-400">Core electronics and complete prototype configurations are shown below. Prices are indicative and exclude external 5V/2A+ supplies.</p>
+          </div>
+          <div class="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 p-1">
+            <button id="bom-mode-full" onclick="setBomView('full')" class="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition">
+              Complete Prototype (₹6,582)
+            </button>
+            <button id="bom-mode-core" onclick="setBomView('core')" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition">
+              Core Electronics Only (₹5,662)
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 bg-slate-950 font-mono text-[11px] uppercase text-slate-400">
+              <tr>
+                <th class="px-4 py-3">#</th>
+                <th class="px-4 py-3">Component / Module</th>
+                <th class="px-4 py-3">Mesh Role &amp; Electrical Spec</th>
+                <th class="px-4 py-3 text-center">Qty</th>
+                <th class="px-4 py-3 text-right">Unit (INR)</th>
+                <th class="px-4 py-3 text-right">Total (INR)</th>
+                <th class="px-4 py-3">Indian Source</th>
+              </tr>
+            </thead>
+            <tbody id="winning-bom-tbody" class="divide-y divide-slate-800/80 text-slate-200">
+              <!-- Populated by JS -->
+            </tbody>
+            <tfoot class="border-t-2 border-slate-700 bg-slate-950 font-mono font-bold">
+              <tr>
+                <td colspan="5" class="px-4 py-3 text-right text-slate-300">TOTAL ESTIMATED HARDWARE COST:</td>
+                <td id="bom-grand-total" class="px-4 py-3 text-right text-base text-emerald-400">₹6,582</td>
+                <td class="px-4 py-3 text-xs font-normal text-slate-400">In Stock (India)</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: ENGINEERING PACKAGE & COPYABLE CODE PACK                       -->
+    <!-- ===================================================================== -->
+    <section id="tab-code" class="hidden space-y-6">
+
+      <!-- Engineering Package & Reference Notes -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+        <h2 class="text-base font-bold text-white">Engineering Package &amp; Reference Notes</h2>
+        <p class="mt-1 text-xs text-slate-400">Generate Normal and Fault composite figures from Tab 1. The Model B reference configuration is summarized below.</p>
+        <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div class="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+            <span class="font-mono text-xs font-bold text-cyan-400">ARCHITECTURE &amp; BOM</span>
+            <p class="mt-1 text-xs text-slate-300">Model B uses 3× HLK-LD2450 radars on ESP32-C6 edge nodes (UART1 GPIO 6/7) and a co-located N4 HLK-LD2410B on the ESP32-S3 hub (GPIO 5/18/17), with an SSD1306 OLED, 3.3V opto-relay, and NPN S8050 buzzer on 5V/2A+ rails. The itemized BOM lists the <strong>₹5,662 core / ₹6,582 complete</strong> kit; a candidate ESP32-C3 SuperMini variant would save ₹1,227 (₹4,435 core / ₹5,355 complete; not built).</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+            <span class="font-mono text-xs font-bold text-emerald-400">SIMULATION: TRACKING &amp; TDMA</span>
+            <p class="mt-1 text-xs text-slate-300">Reference outputs: <code>reports/Slide5_MultiTarget_MonteCarlo.png</code> (60-run 3-track penalized RMSE; 0.21–0.22 m across scenarios) and <code>reports/Slide6_4Process_TDMA_PacketCapture.png</code> (750 25 Hz TX / 250 10 Hz fresh / 500 cached dups suppressed; 0 CRC errors).</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+            <span class="font-mono text-xs font-bold text-amber-400">SIMULATION: FAULT CASE</span>
+            <p class="mt-1 text-xs text-slate-300">Use Tab 1 to export <strong>Fault Case A (Corner-2 Occlusion)</strong> or <strong>Fault Case B (Hall Crowd Outside Booth)</strong> and compare EKF handover and 24 GHz range-gate rejection.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Code Block 1: Offline Python Simulation Script -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-400">PYTHON 3 (NUMPY + MATPLOTLIB)</span>
+            <h3 class="mt-1 text-sm font-bold text-white">Audited L2 Non-Opposing 4×4 Joseph EKF Reference (`overclock2027_ekf_sim.py` Core)</h3>
+          </div>
+          <button onclick="copyCodeBlock('python-code-pre', 'Python simulation script')" class="rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition">
+            Copy Python Code
+          </button>
+        </div>
+        <pre id="python-code-pre" class="max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-slate-200 leading-relaxed"><code>import numpy as np
+
+# OVERCLOCK 2027 - Audited L2 Non-Opposing 4x4 Joseph EKF Core (from overclock2027_ekf_sim.py)
+# NOTE: Assumed synthetic polar noise (sigma_r=0.24m, sigma_theta=4.8 deg) for filter verification.
+ROOM_L, GEOFENCE_MARGIN = 5.0, 0.05
+RADARS = [
+    {"id": "N1", "x": 0.0, "y": 5.0, "bore": np.deg2rad(-50.0)},
+    {"id": "N2", "x": 5.0, "y": 5.0, "bore": np.deg2rad(-130.0)},
+    {"id": "N3", "x": 0.0, "y": 2.5, "bore": np.deg2rad(0.0)},
+]
+
+class Track2D:
+    def __init__(self, tid, px, py):
+        self.id = tid
+        self.x = np.array([px, py, 0.0, 0.0], dtype=float)
+        self.P = np.diag([0.25, 0.25, 0.50, 0.50])
+        self.hits, self.missed, self.active = 1, 0, True
+
+    @property
+    def confirmed(self): return self.hits &gt;= 2
+
+    def predict(self, dt):
+        dt = float(np.clip(dt, 0.001, 0.5))
+        d = 0.94 ** (dt / 0.1)
+        F = np.array([[1, 0, dt, 0], [0, 1, 0, dt], [0, 0, d, 0], [0, 0, 0, d]], dtype=float)
+        Q = np.diag([0.20 * dt, 0.20 * dt, 0.80 * dt, 0.80 * dt])
+        self.x = F @ self.x
+        self.x[:2] = np.clip(self.x[:2], GEOFENCE_MARGIN, ROOM_L - GEOFENCE_MARGIN)
+        self.P = 0.5 * ((F @ self.P @ F.T + Q) + (F @ self.P @ F.T + Q).T)
+        self.missed += 1
+        if self.missed &gt; (15 if self.confirmed else 2): self.active = False
+
+    def update(self, mx, my, R_xy, sample_age_s=0.0):
+        tau = float(np.clip(sample_age_s, 0.0, 0.5))
+        H = np.array([[1.0, 0.0, -tau, 0.0], [0.0, 1.0, 0.0, -tau]], dtype=float)
+        inn = np.array([mx, my]) - H @ self.x
+        S = H @ self.P @ H.T + R_xy
+        K = self.P @ H.T @ np.linalg.inv(S)
+        self.x = self.x + K @ inn
+        self.x[:2] = np.clip(self.x[:2], GEOFENCE_MARGIN, ROOM_L - GEOFENCE_MARGIN)
+        A = np.eye(4) - K @ H
+        self.P = A @ self.P @ A.T + K @ R_xy @ K.T  # Joseph covariance update
+        self.P = 0.5 * (self.P + self.P.T)
+        self.missed = 0; self.hits += 1</code></pre>
+      </div>
+
+      <!-- Code Block 2: Verified PlatformIO ESP32-S3 Coordinator Firmware -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">PLATFORMIO / ARDUINO ESP32-S3 (0-WARN COMPILE)</span>
+            <h3 class="mt-1 text-sm font-bold text-white">ESP32-S3 Hub Firmware: FreeRTOS Queue + 32B CRC-16 + 4×4 Joseph EKF + LD2410B UART1 (`firmware_hub_s3/src/main.cpp`)</h3>
+          </div>
+          <button onclick="copyCodeBlock('wokwi-code-pre', 'ESP32-S3 Hub firmware')" class="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition">
+            Copy Hub Firmware
+          </button>
+        </div>
+        <pre id="wokwi-code-pre" class="max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-slate-200 leading-relaxed"><code>// OVERCLOCK 2027 - Compiled ESP32-S3 Coordinator Hub Firmware (Summary of firmware_hub_s3/src/main.cpp)
+// Uses radar_protocol.hpp: 32B CRC-16 RadarNodePacket, 4x4 Joseph MultiTargetTracker, LD2410BStreamParser, OccupancyController
+#include &lt;Arduino.h&gt;
+#include &lt;WiFi.h&gt;
+#include &lt;esp_now.h&gt;
+#include &lt;esp_wifi.h&gt;
+#include &lt;Wire.h&gt;
+#include &lt;Adafruit_SSD1306.h&gt;
+#include "radar_protocol.hpp"
+
+// ESP-NOW ISR validates 32B size + CRC-16/CCITT-FALSE, then queues packet to 10 Hz task
+void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+  if (len != sizeof(RadarNodePacket) || pktQueue == nullptr) return;
+  RadarNodePacket pkt;
+  memcpy(&amp;pkt, data, sizeof(pkt));
+  if (pkt.proto_ver != PROTO_VERSION || pkt.node_id &lt; 1 || pkt.node_id &gt; 3) return;
+  if (!verifyPacketCrc16(pkt)) return;
+  xQueueSend(pktQueue, &amp;pkt, 0);
+}
+
+// 10 Hz loop: 40ms beacon + non-blocking LD2410B Serial1 parser + 4x4 Joseph EKF + 2.0s hold-off hysteresis
+void loop() {
+  unsigned long now = millis();
+  if (now - last_sync_ms &gt;= TDMA_SUPERFRAME_MS) {
+    last_sync_ms = now;
+    TdmaSyncBeacon beacon{TDMA_SYNC_MAGIC, (uint8_t)TDMA_SUPERFRAME_MS, ++sync_seq};
+    esp_now_send(BROADCAST_MAC, (const uint8_t *)&amp;beacon, sizeof(beacon));
+  }
+  while (Serial1.available()) {
+    LD2410BFrameData parsed;
+    if (ld2410Parser.feed((uint8_t)Serial1.read(), parsed)) {
+      ld2410Last = parsed;
+      last_ld2410_uart_ms = now;
+    }
+  }
+  if (now - last_ekf_ms &gt;= 100) {
+    float dt = (now - last_ekf_ms) / 1000.0f;
+    last_ekf_ms = now;
+    tracker.predictAll(dt);
+    processQueuedPackets(now); // Handles node watchdog timeout + reboot seq reset
+    bool uart_fresh = (last_ld2410_uart_ms &gt; 0) &amp;&amp; ((now - last_ld2410_uart_ms) &lt;= LD2410_WATCHDOG_MS);
+    static_hold = uart_fresh ? ld2410Last.roomHoldActive(500) : (digitalRead(S3_PIN_LD2410_OUT) == HIGH);
+    bool occupied = occupancyCtrl.evaluate(tracker.confirmedCount(), static_hold, now);
+    digitalWrite(S3_PIN_RELAY_DRV, occupied ? HIGH : LOW);
+    digitalWrite(S3_PIN_BUZZER_DRV, occupied ? HIGH : LOW);
+  }
+}</code></pre>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: BUILT CIRCUIT CONNECTIONS & LIVE WOKWI SIMULATOR PACK          -->
+    <!-- ===================================================================== -->
+    <section id="tab-circuit" class="hidden space-y-6">
+
+      <!-- Interactive Built Circuit Schematic + Export -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-400">FULL BUILT CIRCUIT &amp; WIRING CONNECTIONS</span>
+            <h2 class="mt-1 text-base font-bold text-white">Interactive 3+1 Hardware Mesh Bench Wiring Schematic</h2>
+            <p class="text-xs text-slate-400">Click any hardware station below to inspect its exact pin-to-pin wiring, wire colors, decoupling capacitors, and baud/GPIO specs.</p>
+          </div>
+          <button onclick="exportCircuitPng()" class="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition">
+            Export Built Circuit PNG
+          </button>
+        </div>
+
+        <!-- Station Selector Pills -->
+        <div class="mb-4 flex flex-wrap gap-2">
+          <button id="circ-btn-all" onclick="selectCircuitStation('all')" class="rounded-lg bg-cyan-500 px-3 py-1.5 font-mono text-xs font-bold text-slate-950 transition">All Stations</button>
+          <button id="circ-btn-edge" onclick="selectCircuitStation('edge')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs font-semibold text-slate-300 hover:text-white transition">N1–N3 Corner Edge (LD2450 + C6)</button>
+          <button id="circ-btn-n4" onclick="selectCircuitStation('n4')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs font-semibold text-slate-300 hover:text-white transition">N4 Static Hold (LD2410 Direct)</button>
+          <button id="circ-btn-hub" onclick="selectCircuitStation('hub')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs font-semibold text-slate-300 hover:text-white transition">ESP32-S3 Hub + OLED + Relay</button>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div class="lg:col-span-8 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 p-2">
+            <canvas id="circuit-canvas" width="1120" height="660" class="w-full h-auto rounded-lg"></canvas>
+          </div>
+          <div class="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-950 p-4">
+            <h3 id="circ-detail-title" class="font-mono text-xs font-bold uppercase text-cyan-400">ALL CONNECTIONS OVERVIEW</h3>
+            <p id="circ-detail-desc" class="mt-1.5 text-xs text-slate-400">Model B splits 3 moving 2D corners (ESP-NOW TDMA) and wires N4 directly into the Hub GPIO 5 / UART1.</p>
+            <div class="mt-3 overflow-x-auto">
+              <table class="w-full text-left text-[11px]">
+                <thead class="border-b border-slate-800 font-mono text-slate-400">
+                  <tr>
+                    <th class="py-1.5 pr-2">From Pin</th>
+                    <th class="py-1.5 pr-2">To Pin</th>
+                    <th class="py-1.5">Signal</th>
+                  </tr>
+                </thead>
+                <tbody id="circ-pin-tbody" class="divide-y divide-slate-800/70 font-mono text-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wokwi Live Simulation Pack -->
+      <div class="rounded-2xl border border-emerald-500/40 bg-slate-900/90 p-5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <span class="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">LIVE ONLINE CIRCUIT SIMULATOR // WOKWI ESP32-S3</span>
+            <h3 class="mt-1 text-base font-bold text-white">Run &amp; Screenshot the Real Hardware Circuit in Wokwi (`wokwi/`)</h3>
+            <p class="mt-1 text-xs text-slate-300">
+              Open saved live project <a href="https://wokwi.com/projects/483407806054626305" target="_blank" rel="noopener noreferrer" class="font-mono text-cyan-400 underline hover:text-cyan-300">wokwi.com/projects/483407806054626305</a> (or open the local <span class="font-mono text-slate-200">wokwi/</span> folder in VS Code Wokwi extension), click <strong>Start Simulation</strong>, and flip the <strong>GPIO 5 (N4 Hold)</strong> and <strong>GPIO 7 (N2 Fault)</strong> switches!
+            </p>
+          </div>
+          <a href="https://wokwi.com/projects/483407806054626305" target="_blank" rel="noopener noreferrer" class="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition">
+            Open Live Wokwi Simulation ↗
+          </a>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div>
+            <div class="mb-2 flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-cyan-300">1. diagram.json (Wired ESP32-S3 + OLED + Relay + Buzzer + Switches + TDMA LEDs)</span>
+              <button onclick="copyCodeBlock('wokwi-diagram-pre', 'Wokwi diagram.json')" class="rounded-lg bg-cyan-500 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-cyan-400 transition">Copy diagram.json</button>
+            </div>
+            <pre id="wokwi-diagram-pre" class="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-200 leading-relaxed"></pre>
+
+            <div class="mt-3 mb-2 flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-amber-300">2. libraries.txt (Add to Wokwi Library Manager)</span>
+              <button onclick="copyCodeBlock('wokwi-libs-pre', 'Wokwi libraries.txt')" class="rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300 transition">Copy libraries.txt</button>
+            </div>
+            <pre id="wokwi-libs-pre" class="overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-200">Adafruit SSD1306
+Adafruit GFX Library</pre>
+
+            <div class="mt-3 mb-2 flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-violet-300">4. npn-s8050.chip.json &amp; .chip.c (Custom Wokwi Chip Tab: npn-s8050)</span>
+              <button onclick="copyCodeBlock('wokwi-npn-pre', 'Wokwi npn-s8050 custom chip')" class="rounded-lg bg-violet-400 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-violet-300 transition">Copy npn-s8050</button>
+            </div>
+            <pre id="wokwi-npn-pre" class="max-h-40 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-200 leading-relaxed"></pre>
+          </div>
+
+          <div>
+            <div class="mb-2 flex items-center justify-between">
+              <span class="font-mono text-xs font-bold text-emerald-300">3. sketch.ino (Real HLK-LD2450 Binary Frames + 2D EKF + Live OLED)</span>
+              <button onclick="copyCodeBlock('wokwi-bench-pre', 'Wokwi sketch.ino')" class="rounded-lg bg-emerald-500 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 transition">Copy sketch.ino</button>
+            </div>
+            <pre id="wokwi-bench-pre" class="max-h-96 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-200 leading-relaxed"></pre>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT SIMULATION ENGINE, BOM RENDERER & PPT FIGURE EXPORTER        -->
+  <!-- ======================================================================= -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. BOM DATA (VERIFIED DEC 2026 INDIAN RETAIL PRICING FROM STUDY)
+    // -------------------------------------------------------------------------
+    const WINNING_BOM_ITEMS = [
+      {
+        id: 1,
+        name: "ESP32-S3-DevKitC-1 (WROOM-1 N16R8)",
+        role: "Coordinator Hub: Dual-core 240 MHz LX7, 8 MB PSRAM, TDMA ESP-NOW Master + 2D EKF + USB-JTAG",
+        qty: 1,
+        unit: 849,
+        source: "Robu.in (In Stock)",
+        core: true
+      },
+      {
+        id: 2,
+        name: "Waveshare ESP32-C6 Mini (C6FH4)",
+        role: "Edge Sensor Nodes: RISC-V 160 MHz, UART radar bridge + TDMA ESP-NOW slave transceiver",
+        qty: 3,
+        unit: 619,
+        source: "Robu.in (In Stock)",
+        core: true
+      },
+      {
+        id: 3,
+        name: "Hi-Link HLK-LD2450 24 GHz Radar",
+        role: "Corner 2D Trajectory Radars (N1–N3): 1T2R FMCW, 6 m range, ±60° azimuth, up to 3 moving targets",
+        qty: 3,
+        unit: 839,
+        source: "Robu.in (In Stock)",
+        core: true
+      },
+      {
+        id: 4,
+        name: "Hi-Link HLK-LD2410B 24 GHz Presence Radar",
+        role: "Static Fill-In Sensor (N4): 5.0 m / 0.75 m gates, wires directly to ESP32-S3 Hub (GPIO 18/17 UART1 + GPIO 5 OUT)",
+        qty: 1,
+        unit: 439,
+        source: "Robu.in (In Stock)",
+        core: true
+      },
+      {
+        id: 5,
+        name: "0.96\" SSD1306 I2C OLED (128×64)",
+        role: "Local Coordinator Display: Live 2D radar floorplan, target coordinates & TDMA link health",
+        qty: 1,
+        unit: 160,
+        source: "Robu.in / Local",
+        core: false
+      },
+      {
+        id: 6,
+        name: "3.3V Opto-Relay + NPN S8050 + Buzzer + LEDs",
+        role: "Physical Zone Actuator Stage: GPIO 4 opto-relay (low-volt LED load) + GPIO 6 -> 1kΩ -> S8050 buzzer",
+        qty: 1,
+        unit: 140,
+        source: "Robu.in / Local",
+        core: false
+      },
+      {
+        id: 7,
+        name: "Zero-PCB Perfboards + Headers + Decoupling",
+        role: "On-Site Soldering Chassis: 100µF + 100nF bulk caps per 5V radar rail (prevents brownout resets)",
+        qty: 4,
+        unit: 65,
+        source: "Local Electronics",
+        core: false
+      },
+      {
+        id: 8,
+        name: "USB PSU Leads (Excl. 5V/2A+ Power Banks)",
+        role: "Isolated 5V/2A+ Node Feeds: ~0.95–1.15 A total mesh avg; keeps USB & external 5V isolated",
+        qty: 4,
+        unit: 90,
+        source: "Local Electronics",
+        core: false
+      }
+    ];
+
+    let bomViewMode = 'full';
+
+    function renderWinningBom() {
+      const tbody = document.getElementById('winning-bom-tbody');
+      const filtered = bomViewMode === 'core'
+        ? WINNING_BOM_ITEMS.filter(item => item.core)
+        : WINNING_BOM_ITEMS;
+
+      let grandTotal = 0;
+      tbody.innerHTML = filtered.map((item, idx) => {
+        const lineTotal = item.qty * item.unit;
+        grandTotal += lineTotal;
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="px-4 py-3 font-mono text-slate-400">${idx + 1}</td>
+            <td class="px-4 py-3 font-semibold text-white">
+              ${item.name}
+              ${item.core ? '<span class="ml-1.5 rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">CORE</span>' : '<span class="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">SUPPORT</span>'}
+            </td>
+            <td class="px-4 py-3 text-slate-300">${item.role}</td>
+            <td class="px-4 py-3 text-center font-mono font-bold text-white">${item.qty}</td>
+            <td class="px-4 py-3 text-right font-mono text-slate-300">₹${item.unit.toLocaleString('en-IN')}</td>
+            <td class="px-4 py-3 text-right font-mono font-bold text-emerald-400">₹${lineTotal.toLocaleString('en-IN')}</td>
+            <td class="px-4 py-3 text-slate-400">${item.source}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('bom-grand-total').textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
+    }
+
+    function setBomView(mode) {
+      bomViewMode = mode;
+      const btnFull = document.getElementById('bom-mode-full');
+      const btnCore = document.getElementById('bom-mode-core');
+      if (mode === 'full') {
+        btnFull.className = 'rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition';
+        btnCore.className = 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition';
+      } else {
+        btnCore.className = 'rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition';
+        btnFull.className = 'rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition';
+      }
+      renderWinningBom();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. TAB SWITCHING, TOAST & CLIPBOARD HELPERS
+    // -------------------------------------------------------------------------
+    function switchTab(tabName) {
+      ['sim', 'bom', 'code', 'circuit'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          btn.className = 'tab-btn rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition';
+        } else {
+          btn.className = 'tab-btn rounded-lg px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition';
+        }
+      });
+      if (tabName === 'sim') {
+        resizeCanvases();
+      } else if (tabName === 'circuit') {
+        renderCircuitCanvas();
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(title, msg) {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-title').textContent = title;
+      document.getElementById('toast-msg').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 4200);
+    }
+
+    function copyCodeBlock(preId, label) {
+      const text = document.getElementById(preId).innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied to Clipboard', `${label} copied.`);
+      } catch (err) {
+        showToast('Copy Ready', `Select the code block and press Ctrl+C.`);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. PHYSICS & 2D EXTENDED KALMAN FILTER (EKF) SIMULATION ENGINE
+    // -------------------------------------------------------------------------
+    const simState = {
+      running: true,
+      time: 0,
+      roomSize: 5.0, // meters (4.0 or 5.0)
+      scenario: 'normal',
+      nodes: [],
+      targets: [],
+      crowd: [],
+      history: {
+        t: [],
+        ekfRmse: [],
+        singleRmse: [],
+        rtiRmse: []
+      },
+      latestMetrics: {
+        ekfRmse: 0.16,
+        singleRmse: 0.24,
+        rtiRmse: 1.85,
+        rtiInstantVoxelErr: 1.85,
+        staticLocked: true,
+        staticGate: 3,
+        occupied: true,
+        idSwitches: 0,
+        hallRejected: 0,
+        crcErrors: 0
+      },
+      tracks: [],
+      nextTrackId: 1,
+      gtTrackId: {},
+      seqCounter: 0,
+      nodeOnline: { 1: true, 2: true, 3: true },
+      nodeLastRxMs: { 1: 0, 2: 0, 3: 0 },
+      nodeLastSeq: { 1: 0, 2: 0, 3: 0 },
+      n4SensorHoldS: 5.0,
+      n4LastRawT: -99,
+      lastPresenceT: -99,
+      occupied: false,
+      rtiSqErrWindow: [],
+      rtiGridN: 10,
+      rtiGrid: new Float32Array(100),
+      rtiOp: null
+    };
+
+    // Real 4-node (6-link) Tikhonov Radio Tomographic Imaging solver (arXiv:1302.4720 baseline)
+    function invertMatrixNxN(M) {
+      const n = M.length;
+      const A = M.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+      for (let col = 0; col < n; col++) {
+        let piv = col;
+        for (let r = col + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        [A[col], A[piv]] = [A[piv], A[col]];
+        const div = A[col][col] || 1e-9;
+        for (let j = 0; j < 2 * n; j++) A[col][j] /= div;
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const f = A[r][col];
+          for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[col][j];
+        }
+      }
+      return A.map(row => row.slice(n));
+    }
+
+    function buildRtiOperator(L) {
+      const N = simState.rtiGridN;
+      const numV = N * N;
+      const corners = [[0, 0], [L, 0], [L, L], [0, L]];
+      const links = [];
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) links.push([corners[i], corners[j]]);
+      const K = links.length; // 6 links
+      const W = Array.from({ length: K }, () => new Float64Array(numV));
+      const excessMax = 0.50;
+      for (let l = 0; l < K; l++) {
+        const [p1, p2] = links[l];
+        const dij = Math.hypot(p1[0] - p2[0], p1[1] - p2[1]);
+        let rowNorm = 0;
+        for (let gx = 0; gx < N; gx++) {
+          for (let gy = 0; gy < N; gy++) {
+            const cx = (gx + 0.5) * (L / N), cy = (gy + 0.5) * (L / N);
+            const excess = Math.hypot(cx - p1[0], cy - p1[1]) + Math.hypot(cx - p2[0], cy - p2[1]) - dij;
+            if (excess <= excessMax) {
+              const w = Math.exp(-excess / 0.14);
+              W[l][gx * N + gy] = w;
+              rowNorm += w;
+            }
+          }
+        }
+        if (rowNorm > 0) for (let v = 0; v < numV; v++) W[l][v] /= rowNorm;
+      }
+      // Dual Tikhonov: A = W^T (W W^T + lambda I)^-1 (100 x 6)
+      const lambda = 0.015;
+      const M = Array.from({ length: K }, (_, r) =>
+        Array.from({ length: K }, (_, c) => {
+          let s = (r === c ? lambda : 0);
+          for (let v = 0; v < numV; v++) s += W[r][v] * W[c][v];
+          return s;
+        })
+      );
+      const Minv = invertMatrixNxN(M);
+      const A = Array.from({ length: numV }, (_, v) =>
+        Array.from({ length: K }, (_, l) => {
+          let s = 0;
+          for (let m = 0; m < K; m++) s += W[m][v] * Minv[m][l];
+          return s;
+        })
+      );
+      return { N, K, W, A };
+    }
+
+    // Synthetic 4-node (6-link) Tikhonov RTI baseline:
+    // Uses an idealized ellipse weight matrix W to generate y = W x_true + noise (synthetic RTI benchmark).
+    // Compares Model B against an idealized device-free radio tomography baseline inspired by arXiv:1302.4720.
+    function solveRtiBaseline(L) {
+      if (!simState.rtiOp || simState.rtiOp.L !== L) {
+        simState.rtiOp = { ...buildRtiOperator(L), L };
+      }
+      const { N, K, W, A } = simState.rtiOp;
+      const numV = N * N;
+      const xTrue = new Float64Array(numV);
+      for (let gx = 0; gx < N; gx++) {
+        for (let gy = 0; gy < N; gy++) {
+          const cx = (gx + 0.5) * (L / N), cy = (gy + 0.5) * (L / N);
+          let val = 0;
+          for (const tgt of simState.targets) {
+            const d2 = (cx - tgt.trueX) ** 2 + (cy - tgt.trueY) ** 2;
+            val += Math.exp(-d2 / 0.35);
+          }
+          for (const cr of simState.crowd) {
+            const d2 = (cx - cr.x) ** 2 + (cy - cr.y) ** 2;
+            val += 0.9 * Math.exp(-d2 / 0.65);
+          }
+          xTrue[gx * N + gy] = val;
+        }
+      }
+      const y = new Float64Array(K);
+      for (let l = 0; l < K; l++) {
+        let s = 0;
+        for (let v = 0; v < numV; v++) s += W[l][v] * xTrue[v];
+        y[l] = s + gaussianRandom(0, 0.035);
+      }
+      const xEst = new Float32Array(numV);
+      const voxels = [];
+      let maxV = -1e9, bestX = L / 2, bestY = L / 2;
+      for (let gx = 0; gx < N; gx++) {
+        for (let gy = 0; gy < N; gy++) {
+          const v = gx * N + gy;
+          let s = 0;
+          for (let l = 0; l < K; l++) s += A[v][l] * y[l];
+          const val = Math.max(0, s);
+          xEst[v] = val;
+          const vx = (gx + 0.5) * (L / N), vy = (gy + 0.5) * (L / N);
+          voxels.push({ x: vx, y: vy, val });
+          if (val > maxV) { maxV = val; bestX = vx; bestY = vy; }
+        }
+      }
+      simState.rtiGrid = xEst;
+      voxels.sort((a, b) => b.val - a.val);
+
+      // Extract up to N_targets separated spatial peaks (NMS >= 0.9m) & assign 1-to-1 to targets
+      const peaks = [];
+      for (const vx of voxels) {
+        if (peaks.every(p => Math.hypot(vx.x - p.x, vx.y - p.y) >= 0.9)) {
+          peaks.push(vx);
+          if (peaks.length >= Math.max(1, simState.targets.length)) break;
+        }
+      }
+      const ref0 = simState.targets[0];
+      const instDominantVoxelErr = ref0 ? Math.hypot(bestX - ref0.trueX, bestY - ref0.trueY) : 1.8;
+
+      let sqFrameSum = 0;
+      const nTgt = Math.max(1, simState.targets.length);
+      if (peaks.length > 0 && simState.targets.length > 0) {
+        const costM = simState.targets.map(tg => peaks.map(pk => Math.hypot(pk.x - tg.trueX, pk.y - tg.trueY)));
+        const validM = simState.targets.map(() => peaks.map(() => true));
+        const assign = solveOptimalSmall(costM, validM, simState.targets.length, peaks.length);
+        for (let ti = 0; ti < simState.targets.length; ti++) {
+          const pi = assign[ti];
+          const e = pi >= 0 ? costM[ti][pi] : 2.5;
+          sqFrameSum += e * e;
+        }
+      } else {
+        sqFrameSum = 2.5 * 2.5 * nTgt;
+      }
+      const meanSqFrame = sqFrameSum / nTgt;
+      simState.rtiSqErrWindow.push(meanSqFrame);
+      if (simState.rtiSqErrWindow.length > 40) simState.rtiSqErrWindow.shift();
+      const multiFrameRtiRmse = Math.sqrt(
+        simState.rtiSqErrWindow.reduce((a, b) => a + b, 0) / simState.rtiSqErrWindow.length
+      );
+      return { multiFrameRtiRmse, instDominantVoxelErr };
+    }
+
+    function gaussianRandom(mean = 0, std = 1) {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return mean + std * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function wrapAngle(a) {
+      while (a > Math.PI) a -= 2 * Math.PI;
+      while (a < -Math.PI) a += 2 * Math.PI;
+      return a;
+    }
+
+    // BEGIN_CANONICAL_CONFIG (auto-synced from config/mesh_config.json)
+    const CANON_CONFIG = {
+      roomLenM: 5.0,
+      geofenceMin: 0.05,
+      geofenceMax: 4.95,
+      protoVersion: 2,
+      tdmaSuperframeMs: 40,
+      tdmaSlotWidthMs: 8,
+      tdmaGuardStartMs: 32,
+      nodeWatchdogMs: 250,
+      ld2410DefaultHoldS: 5.0,
+      occupancyHoldOffMs: 2000,
+      maxTracks: 3,
+      ekf: {
+        p0Pos: 0.25,
+        p0Vel: 0.5,
+        qPosRate: 0.2,
+        qVelRate: 0.8,
+        velDampPer100ms: 0.94,
+        rVarDefault: 0.085,
+        sigmaRM: 0.24,
+        sigmaThetaDeg: 4.8,
+        dropoutProb: 0.05,
+        clutterProb: 0.03,
+        chi2Gate: 9.21,
+        maxJumpM: 1.35,
+        confirmHits: 2,
+        trackTimeoutSteps: 15
+      },
+      nodes: {
+      1: { id: 1, name: 'N1', model: 'HLK-LD2450', x: 0.0, y: 5.0, boreDeg: -50.0, bore: -50.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#38bdf8', slotMs: 4, label: 'N1 NW(0,5) -50d' },
+      2: { id: 2, name: 'N2', model: 'HLK-LD2450', x: 5.0, y: 5.0, boreDeg: -130.0, bore: -130.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#fbbf24', slotMs: 14, label: 'N2 NE(5,5) -130d' },
+      3: { id: 3, name: 'N3', model: 'HLK-LD2450', x: 0.0, y: 2.5, boreDeg: 0.0, bore: 0.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 6.0, color: '#34d399', slotMs: 24, label: 'N3 W-Mid(0,2.5) 0d' },
+      4: { id: 4, name: 'N4', model: 'HLK-LD2410B', x: 2.5, y: 5.0, boreDeg: -90.0, bore: -90.0 * Math.PI / 180.0, fovHalf: 60.0 * Math.PI / 180.0, minRange: 0.2, maxRange: 5.0, color: '#a78bfa', slotMs: 0, label: 'N4 N-Mid(2.5,5) -90d', gateStep: 0.75 }
+      }
+    };
+    // END_CANONICAL_CONFIG
+
+    function initNodes() {
+      const L = simState.roomSize;
+      const scale = L / CANON_CONFIG.roomLenM;
+      const n1 = CANON_CONFIG.nodes[1], n2 = CANON_CONFIG.nodes[2], n3 = CANON_CONFIG.nodes[3], n4 = CANON_CONFIG.nodes[4];
+      simState.nodes = [
+        { id: n1.name, model: n1.model, role: '2D Trajectory', x: n1.x * scale, y: n1.y * scale, boresight: n1.bore, fovHalf: n1.fovHalf, maxRange: n1.maxRange, slotMs: '4–11 ms', online: true, occluded: false },
+        { id: n2.name, model: n2.model, role: '2D Trajectory', x: n2.x * scale, y: n2.y * scale, boresight: n2.bore, fovHalf: n2.fovHalf, maxRange: n2.maxRange, slotMs: '14–21 ms', online: true, occluded: false },
+        { id: n3.name, model: n3.model, role: '2D Trajectory', x: n3.x * scale, y: n3.y * scale, boresight: n3.bore, fovHalf: n3.fovHalf, maxRange: n3.maxRange, slotMs: '24–31 ms', online: true, occluded: false },
+        { id: n4.name, model: n4.model, role: 'Static Presence Hold', x: n4.x * scale, y: n4.y * scale, boresight: n4.bore, fovHalf: n4.fovHalf, maxRange: n4.maxRange, slotMs: 'Direct Hub', online: true, occluded: false }
+      ];
+    }
+
+    function createTarget(id, label, x, y, vx, vy, isStatic, color) {
+      return {
+        id,
+        label,
+        trueX: x,
+        trueY: y,
+        vx,
+        vy,
+        isStatic,
+        color,
+        // EKF State [x, y, vx, vy] and Diagonal-plus-cross Covariance
+        estX: x + gaussianRandom(0, 0.15),
+        estY: y + gaussianRandom(0, 0.15),
+        estVx: vx,
+        estVy: vy,
+        P: [
+          [0.18, 0, 0, 0],
+          [0, 0.18, 0, 0],
+          [0, 0, 0.35, 0],
+          [0, 0, 0, 0.35]
+        ],
+        rawDetections: [],
+        trail: [],
+        activeNodes: [],
+        lastError: 0.25,
+        staticGateHeld: isStatic
+      };
+    }
+
+    function isInsideRoomGeofenceIdx(rx, ry, L) {
+      const m = CANON_CONFIG.geofenceMin;
+      return rx >= m && rx <= (L - m) && ry >= m && ry <= (L - m);
+    }
+
+    function solveOptimalSmall(cost, valid, nRows, nCols) {
+      let bestCnt = -1, bestCost = 1e18, bestAssign = new Array(nRows).fill(-1);
+      const cur = new Array(nRows).fill(-1);
+      const usedC = new Array(nCols).fill(false);
+      function dfs(r, cnt, tot) {
+        if (r === nRows) {
+          if (cnt > bestCnt || (cnt === bestCnt && tot < bestCost)) {
+            bestCnt = cnt; bestCost = tot; bestAssign = cur.slice();
+          }
+          return;
+        }
+        for (let c = 0; c < nCols; c++) {
+          if (!usedC[c] && valid[r][c]) {
+            usedC[c] = true; cur[r] = c;
+            dfs(r + 1, cnt + 1, tot + cost[r][c]);
+            cur[r] = -1; usedC[c] = false;
+          }
+        }
+        cur[r] = -1;
+        dfs(r + 1, cnt, tot);
+      }
+      dfs(0, 0, 0);
+      return bestAssign;
+    }
+
+    function calcCrc16Idx(u8, len) {
+      let crc = 0xFFFF;
+      for (let i = 0; i < len; i++) {
+        crc ^= (u8[i] << 8);
+        for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+      }
+      return crc;
+    }
+
+    function packPacket32Idx(nodeId, dets, ageMs, seq, txMs, flags = 0x03) {
+      const ab = new ArrayBuffer(32);
+      const dv = new DataView(ab), u8 = new Uint8Array(ab);
+      dv.setUint8(0, CANON_CONFIG.protoVersion);
+      dv.setUint8(1, nodeId);
+      dv.setUint8(2, Math.min(3, dets.length));
+      dv.setUint8(3, flags);
+      for (let i = 0; i < 3; i++) {
+        dv.setInt16(4 + i * 2, i < dets.length ? Math.round(dets[i].x * 1000) : 0, true);
+        dv.setInt16(10 + i * 2, i < dets.length ? Math.round(dets[i].y * 1000) : 0, true);
+        dv.setInt16(16 + i * 2, i < dets.length ? Math.round(dets[i].vCms || 0) : 0, true);
+      }
+      dv.setUint16(22, Math.min(65535, Math.max(0, Math.round(ageMs))), true);
+      dv.setUint32(24, seq >>> 0, true);
+      dv.setUint16(28, txMs & 0xFFFF, true);
+      dv.setUint16(30, calcCrc16Idx(u8, 30), true);
+      return u8;
+    }
+
+    function unpackPacket32Idx(u8) {
+      if (u8.length !== 32) return null;
+      const dv = new DataView(u8.buffer, u8.byteOffset, 32);
+      if (dv.getUint16(30, true) !== calcCrc16Idx(u8, 30)) return null;
+      const cnt = Math.min(3, dv.getUint8(2));
+      const targets = [];
+      for (let i = 0; i < cnt; i++) {
+        targets.push({ x: dv.getInt16(4 + i * 2, true) / 1000.0, y: dv.getInt16(10 + i * 2, true) / 1000.0 });
+      }
+      return { nodeId: dv.getUint8(1), flags: dv.getUint8(3), sampleAgeMs: dv.getUint16(22, true), seq: dv.getUint32(24, true), targets };
+    }
+
+    function parseLD2410BIdx(state, movCm, statCm, detCm) {
+      if ((state & 0x03) === 0) return false;
+      const movOk = Boolean((state & 0x01) && (movCm > 0 ? movCm <= 500 : (detCm > 0 && detCm <= 500)));
+      const statOk = Boolean((state & 0x02) && (statCm > 0 ? statCm <= 500 : (detCm > 0 && detCm <= 500)));
+      return movOk || statOk;
+    }
+
+    function makeEkfTrackIdx(id, x, y) {
+      const e = CANON_CONFIG.ekf;
+      return {
+        id, active: true, confirmed: false, hits: 1, missed: 0, x: [x, y, 0, 0],
+        P: [[e.p0Pos, 0, 0, 0], [0, e.p0Pos, 0, 0], [0, 0, e.p0Vel, 0], [0, 0, 0, e.p0Vel]]
+      };
+    }
+
+    function predictEkfTrackIdx(tr, dt, L) {
+      if (!tr.active) return;
+      dt = Math.max(0.001, Math.min(0.5, dt));
+      const e = CANON_CONFIG.ekf, d = Math.pow(e.velDampPer100ms, dt / 0.1), m = CANON_CONFIG.geofenceMin;
+      const F = [[1, 0, dt, 0], [0, 1, 0, dt], [0, 0, d, 0], [0, 0, 0, d]];
+      tr.x = [
+        Math.min(L - m, Math.max(m, tr.x[0] + dt * tr.x[2])),
+        Math.min(L - m, Math.max(m, tr.x[1] + dt * tr.x[3])),
+        d * tr.x[2], d * tr.x[3]
+      ];
+      const FP = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => F[i][0] * tr.P[0][j] + F[i][1] * tr.P[1][j] + F[i][2] * tr.P[2][j] + F[i][3] * tr.P[3][j]));
+      const qD = [e.qPosRate * dt, e.qPosRate * dt, e.qVelRate * dt, e.qVelRate * dt];
+      const Pn = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => (FP[i][0] * F[j][0] + FP[i][1] * F[j][1] + FP[i][2] * F[j][2] + FP[i][3] * F[j][3]) + (i === j ? qD[i] : 0)));
+      for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) { const s = 0.5 * (Pn[i][j] + Pn[j][i]); tr.P[i][j] = s; tr.P[j][i] = s; }
+      tr.missed++;
+      if (tr.missed > (tr.confirmed ? e.trackTimeoutSteps : 2)) tr.active = false;
+    }
+
+    function innovStatsIdx(tr, mx, my, R, ageS) {
+      const tau = Math.max(0, Math.min(0.5, ageS)), H = [[1, 0, -tau, 0], [0, 1, 0, -tau]];
+      const inn = [mx - (tr.x[0] - tau * tr.x[2]), my - (tr.x[1] - tau * tr.x[3])];
+      const PHt = Array.from({ length: 4 }, (_, i) => [0, 1].map(c => tr.P[i][0] * H[c][0] + tr.P[i][1] * H[c][1] + tr.P[i][2] * H[c][2] + tr.P[i][3] * H[c][3]));
+      const S = [[H[0][0] * PHt[0][0] + H[0][2] * PHt[2][0] + R[0][0], H[0][0] * PHt[0][1] + H[0][2] * PHt[2][1] + R[0][1]],
+                 [H[1][1] * PHt[1][0] + H[1][3] * PHt[3][0] + R[1][0], H[1][1] * PHt[1][1] + H[1][3] * PHt[3][1] + R[1][1]]];
+      const det = S[0][0] * S[1][1] - S[0][1] * S[1][0];
+      if (det <= 1e-9) return null;
+      const inv = 1.0 / det, Sinv = [[S[1][1] * inv, -S[0][1] * inv], [-S[1][0] * inv, S[0][0] * inv]];
+      const maha = inn[0] * (Sinv[0][0] * inn[0] + Sinv[0][1] * inn[1]) + inn[1] * (Sinv[1][0] * inn[0] + Sinv[1][1] * inn[1]);
+      return { H, inn, PHt, Sinv, maha, dist: Math.hypot(inn[0], inn[1]) };
+    }
+
+    function updateEkfJosephIdx(tr, mx, my, R, ageS, L) {
+      const st = innovStatsIdx(tr, mx, my, R, ageS);
+      if (!st) return;
+      const { H, inn, PHt, Sinv } = st, m = CANON_CONFIG.geofenceMin;
+      const K = Array.from({ length: 4 }, (_, i) => [PHt[i][0] * Sinv[0][0] + PHt[i][1] * Sinv[1][0], PHt[i][0] * Sinv[0][1] + PHt[i][1] * Sinv[1][1]]);
+      for (let i = 0; i < 4; i++) tr.x[i] += K[i][0] * inn[0] + K[i][1] * inn[1];
+      tr.x[0] = Math.min(L - m, Math.max(m, tr.x[0])); tr.x[1] = Math.min(L - m, Math.max(m, tr.x[1]));
+      const A = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => (i === j ? 1 : 0) - (K[i][0] * H[0][j] + K[i][1] * H[1][j])));
+      const AP = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => A[i][0] * tr.P[0][j] + A[i][1] * tr.P[1][j] + A[i][2] * tr.P[2][j] + A[i][3] * tr.P[3][j]));
+      const KR = Array.from({ length: 4 }, (_, i) => [K[i][0] * R[0][0] + K[i][1] * R[1][0], K[i][0] * R[0][1] + K[i][1] * R[1][1]]);
+      const Pn = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => (AP[i][0] * A[j][0] + AP[i][1] * A[j][1] + AP[i][2] * A[j][2] + AP[i][3] * A[j][3]) + (KR[i][0] * K[j][0] + KR[i][1] * K[j][1])));
+      for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) { const s = 0.5 * (Pn[i][j] + Pn[j][i]); tr.P[i][j] = s; tr.P[j][i] = s; }
+      tr.missed = 0; tr.hits++;
+      if (tr.hits >= CANON_CONFIG.ekf.confirmHits) tr.confirmed = true;
+    }
+
+    function commitBatchIdx(batchDets, L) {
+      if (batchDets.length === 0) return;
+      const nTot = batchDets.length, nTrk = simState.tracks.length;
+      const usedD = new Array(nTot).fill(false);
+      const iH = Array.from({ length: nTrk }, () => [[0, 0], [0, 0]]);
+      const iV = Array.from({ length: nTrk }, () => [0, 0]);
+      const aSum = new Array(nTrk).fill(0), mCnt = new Array(nTrk).fill(0);
+      const ax = new Array(nTrk).fill(0), ay = new Array(nTrk).fill(0);
+      const nUniq = new Set(batchDets.map(d => d.nodeId)).size;
+
+      for (const nid of [1, 2, 3]) {
+        const nodeIdxs = [];
+        for (let i = 0; i < nTot && nodeIdxs.length < 3; i++) if (batchDets[i].nodeId === nid) nodeIdxs.push(i);
+        if (nodeIdxs.length === 0) continue;
+        for (const wantConf of [true, false]) {
+          const candD = nodeIdxs.filter(i => !usedD[i]);
+          const candT = [];
+          for (let ti = 0; ti < nTrk; ti++) if (simState.tracks[ti].active && simState.tracks[ti].confirmed === wantConf) candT.push(ti);
+          if (candD.length === 0 || candT.length === 0) continue;
+          const cost = Array.from({ length: candD.length }, () => new Array(candT.length).fill(0));
+          const valid = Array.from({ length: candD.length }, () => new Array(candT.length).fill(false));
+          for (let r = 0; r < candD.length; r++) {
+            const det = batchDets[candD[r]];
+            for (let c = 0; c < candT.length; c++) {
+              const st = innovStatsIdx(simState.tracks[candT[c]], det.x, det.y, det.R, det.ageS);
+              if (st && st.dist <= CANON_CONFIG.ekf.maxJumpM && st.maha <= CANON_CONFIG.ekf.chi2Gate) {
+                valid[r][c] = true; cost[r][c] = st.maha;
+              }
+            }
+          }
+          const assign = solveOptimalSmall(cost, valid, candD.length, candT.length);
+          for (let r = 0; r < assign.length; r++) {
+            const c = assign[r]; if (c < 0) continue;
+            const bi = candD[r], ti = candT[c], det = batchDets[bi];
+            if (mCnt[ti] > 0 && Math.hypot(det.x - ax[ti], det.y - ay[ti]) > 0.65) continue;
+            const detR = det.R[0][0] * det.R[1][1] - det.R[0][1] * det.R[1][0];
+            if (detR <= 1e-9) continue;
+            const invR = 1.0 / detR;
+            const ri = [[det.R[1][1] * invR, -det.R[0][1] * invR], [-det.R[1][0] * invR, det.R[0][0] * invR]];
+            iH[ti][0][0] += ri[0][0]; iH[ti][0][1] += ri[0][1]; iH[ti][1][0] += ri[1][0]; iH[ti][1][1] += ri[1][1];
+            iV[ti][0] += ri[0][0] * det.x + ri[0][1] * det.y; iV[ti][1] += ri[1][0] * det.x + ri[1][1] * det.y;
+            aSum[ti] += det.ageS;
+            if (mCnt[ti] === 0) { ax[ti] = det.x; ay[ti] = det.y; }
+            mCnt[ti]++; usedD[bi] = true;
+          }
+        }
+      }
+      for (let ti = 0; ti < nTrk; ti++) {
+        if (mCnt[ti] <= 0) continue;
+        const Ha = iH[ti], detH = Ha[0][0] * Ha[1][1] - Ha[0][1] * Ha[1][0];
+        if (detH <= 1e-9) continue;
+        const invH = 1.0 / detH, Rf = [[Ha[1][1] * invH, -Ha[0][1] * invH], [-Ha[1][0] * invH, Ha[0][0] * invH]];
+        updateEkfJosephIdx(simState.tracks[ti], Rf[0][0] * iV[ti][0] + Rf[0][1] * iV[ti][1], Rf[1][0] * iV[ti][0] + Rf[1][1] * iV[ti][1], Rf, aSum[ti] / mCnt[ti], L);
+      }
+      const clus = new Array(nTot).fill(false);
+      for (let i = 0; i < nTot; i++) {
+        if (usedD[i] || clus[i]) continue;
+        let sx = batchDets[i].x, sy = batchDets[i].y, scnt = 1; clus[i] = true;
+        for (let j = i + 1; j < nTot; j++) {
+          if (!usedD[j] && !clus[j] && Math.hypot(batchDets[j].x - sx / scnt, batchDets[j].y - sy / scnt) <= 0.75) {
+            sx += batchDets[j].x; sy += batchDets[j].y; scnt++; clus[j] = true;
+          }
+        }
+        const cx = sx / scnt, cy = sy / scnt;
+        const near = simState.tracks.some(t => t.active && Math.hypot(cx - t.x[0], cy - t.x[1]) < 0.90);
+        const hasConf = simState.tracks.some(t => t.active && t.confirmed);
+        if (!near && ((scnt >= 2) || (nUniq < 2) || !hasConf) && simState.tracks.filter(t => t.active).length < CANON_CONFIG.maxTracks) {
+          simState.tracks.push(makeEkfTrackIdx(simState.nextTrackId++, cx, cy));
+        }
+      }
+      simState.tracks = simState.tracks.filter(t => t.active);
+    }
+
+    function resetSimulation() {
+      simState.time = 0;
+      simState.history = { t: [], ekfRmse: [], singleRmse: [], rtiRmse: [] };
+      simState.rtiSqErrWindow = [];
+      simState.tracks = [];
+      simState.nextTrackId = 1;
+      simState.gtTrackId = {};
+      simState.seqCounter = 0;
+      simState.nodeOnline = { 1: true, 2: true, 3: true };
+      simState.nodeLastRxMs = { 1: 0, 2: 0, 3: 0 };
+      simState.nodeLastSeq = { 1: 0, 2: 0, 3: 0 };
+      simState.n4LastRawT = -99;
+      simState.lastPresenceT = -99;
+      simState.occupied = false;
+      simState.latestMetrics.idSwitches = 0;
+      simState.latestMetrics.hallRejected = 0;
+      simState.latestMetrics.crcErrors = 0;
+      initNodes();
+      const L = simState.roomSize;
+      const sc = simState.scenario;
+
+      simState.crowd = [];
+
+      if (sc === 'static_hold') {
+        simState.targets = [
+          createTarget('T1', 'Seated Person 1', L * 0.32, L * 0.68, 0, 0, true, '#34d399'),
+          createTarget('T2', 'Seated Person 2', L * 0.68, L * 0.62, 0, 0, true, '#34d399'),
+          createTarget('T3', 'Desk Occupant 3', L * 0.72, L * 0.28, 0, 0, true, '#34d399')
+        ];
+      } else if (sc === 'two_person_cross') {
+        simState.targets = [
+          createTarget('T1', 'Person A (Crossing)', 0.8, 1.0, 0.21, 0.19, false, '#34d399'),
+          createTarget('T2', 'Person B (Crossing)', L - 0.8, 1.0, -0.21, 0.19, false, '#60a5fa')
+        ];
+      } else if (sc === 'three_targets') {
+        simState.targets = [
+          createTarget('T1', 'Person 1 (Moving)', L * 0.5, L * 0.5, 0.65, 0.45, false, '#34d399'),
+          createTarget('T2', 'Person 2 (Patrol)', L * 0.28, L * 0.35, -0.45, 0.55, false, '#60a5fa'),
+          createTarget('T3', 'Person 3 (Moving)', L * 0.5, L * 0.8, 0.35, 0.0, false, '#fbbf24')
+        ];
+      } else {
+        simState.targets = [
+          createTarget('T1', 'Person 1 (Moving)', L * 0.5, L * 0.5, 0.65, 0.45, false, '#34d399'),
+          createTarget('T2', 'Person 2 (Patrol)', L * 0.28, L * 0.35, -0.45, 0.55, false, '#60a5fa'),
+          createTarget('T3', 'Person 3 (Seated)', L * 0.72, L * 0.28, 0, 0, true, '#a78bfa')
+        ];
+      }
+
+      simState.targets.filter(t => !t.isStatic).forEach(tg => {
+        const tr = makeEkfTrackIdx(simState.nextTrackId++, tg.trueX, tg.trueY);
+        tr.hits = 2; tr.confirmed = true;
+        simState.tracks.push(tr);
+        simState.gtTrackId[tg.id] = tr.id;
+      });
+
+      if (sc === 'fault_crowd') {
+        simState.crowd = [
+          { x: -0.45, y: L * 0.3, vy: 0.8 },
+          { x: L + 0.45, y: L * 0.7, vy: -0.75 },
+          { x: L * 0.4, y: L + 0.45, vx: 0.7 },
+          { x: L * 0.65, y: -0.45, vx: -0.65 }
+        ];
+      }
+
+      updateScenarioDescription();
+      updateNodeCards();
+    }
+
+    function updateScenarioDescription() {
+      const descEl = document.getElementById('scenario-desc');
+      const sc = simState.scenario;
+      const map = {
+        normal: 'Normal Operation: 3× LD2450 batch Information EKF tracks moving people (max 3); N4 LD2410B holds stationary occupant.',
+        two_person_cross: '2-Person Crossing: Coherent cross-radar 1-to-1 batch assignment tracks intersecting trajectories cleanly.',
+        three_targets: '3 Simultaneous People: Exercises full MAX_TRACKS=3 capacity across 3 corner radars (up to 9 detections/batch).',
+        fault_occlusion: 'Fault A: N2 Radar (NE) physically occluded -> N1 + N3 seamlessly maintain multi-radar EKF tracking.',
+        fault_dual: 'Fault B: Two-Node Dropout (N2 + N3 offline) -> Degraded single-radar N1 tracking only.',
+        fault_crowd: 'Fault C: 4 spectators outside perimeter walls -> Room geofence rejects exterior targets cleanly.',
+        static_hold: 'Stress Case: All 3 occupants motionless (0 Doppler) -> N4 LD2410B holds occupancy (+5s sensor +2s Hub hysteresis).',
+        fault_n4: 'Fault D: N4 LD2410B UART silence -> Tracked motion still holds occupancy; stationary fallback is lost.',
+        conceptual_interference: '24 GHz Overlap Stress Model: 1.45× noise & 18% dropout when radar cones overlap.'
+      };
+      descEl.textContent = map[sc] || map.normal;
+    }
+
+    function changeScenario() {
+      simState.scenario = document.getElementById('scenario-select').value;
+      resetSimulation();
+    }
+
+    function changeRoomSize() {
+      simState.roomSize = parseFloat(document.getElementById('room-select').value);
+      resetSimulation();
+    }
+
+    function togglePlay() {
+      simState.running = !simState.running;
+      document.getElementById('btn-play-pause').textContent = simState.running ? 'Pause' : 'Resume';
+    }
+
+    // Step physics & canonical 32B packet + CRC-16 + Batch MultiTargetTracker (no GT cheating)
+    function stepPhysics(dt) {
+      simState.time += dt;
+      simState.seqCounter += 1;
+      const t = simState.time;
+      const nowMs = Math.round(t * 1000);
+      const L = simState.roomSize;
+      const sc = simState.scenario;
+
+      simState.nodes[1].occluded = (sc === 'fault_occlusion' || sc === 'fault_dual');
+      simState.nodes[2].occluded = (sc === 'fault_dual');
+      simState.nodes[3].occluded = (sc === 'fault_n4');
+
+      simState.crowd.forEach(c => {
+        if (c.vy) { c.y += c.vy * dt; if (c.y > L + 0.3 || c.y < -0.3) c.vy *= -1; }
+        if (c.vx) { c.x += c.vx * dt; if (c.x > L + 0.3 || c.x < -0.3) c.vx *= -1; }
+      });
+
+      simState.targets.forEach((tgt, idx) => {
+        tgt.rawDetections = [];
+        tgt.activeNodes = [];
+        if (!tgt.isStatic) {
+          if (sc === 'two_person_cross') {
+            const cyc = (t % 16.0);
+            const prevX = tgt.trueX, prevY = tgt.trueY;
+            tgt.trueX = (idx === 0) ? (0.8 + 0.21 * cyc) : (L - 0.8 - 0.21 * cyc);
+            tgt.trueY = 1.0 + 0.19 * cyc;
+            if (Math.abs(tgt.trueX - prevX) < 1.0) {
+              tgt.vx = (tgt.trueX - prevX) / dt;
+              tgt.vy = (tgt.trueY - prevY) / dt;
+            }
+          } else if (idx === 0) {
+            const margin = 0.65, amp = (L / 2) - margin;
+            const prevX = tgt.trueX, prevY = tgt.trueY;
+            tgt.trueX = (L / 2) + amp * Math.sin(0.55 * t);
+            tgt.trueY = (L / 2) + (amp * 0.82) * Math.sin(1.10 * t);
+            tgt.vx = (tgt.trueX - prevX) / dt;
+            tgt.vy = (tgt.trueY - prevY) / dt;
+          } else {
+            tgt.trueX += tgt.vx * dt; tgt.trueY += tgt.vy * dt;
+            const pad = 0.55;
+            if (tgt.trueX < pad) { tgt.trueX = pad; tgt.vx = Math.abs(tgt.vx); }
+            if (tgt.trueX > L - pad) { tgt.trueX = L - pad; tgt.vx = -Math.abs(tgt.vx); }
+            if (tgt.trueY < pad) { tgt.trueY = pad; tgt.vy = Math.abs(tgt.vy); }
+            if (tgt.trueY > L - pad) { tgt.trueY = L - pad; tgt.vy = -Math.abs(tgt.vy); }
+          }
+        } else {
+          tgt.vx = 0; tgt.vy = 0;
+        }
+      });
+
+      simState.tracks.forEach(tr => predictEkfTrackIdx(tr, dt, L));
+      simState.tracks = simState.tracks.filter(tr => tr.active);
+
+      const intfScale = (sc === 'conceptual_interference') ? 1.45 : 1.0;
+      const dropP = (sc === 'conceptual_interference') ? 0.18 : CANON_CONFIG.ekf.dropoutProb;
+      const sigmaR = CANON_CONFIG.ekf.sigmaRM * intfScale;
+      const sigmaThetaRad = (CANON_CONFIG.ekf.sigmaThetaDeg * intfScale * Math.PI) / 180.0;
+
+      const batchDets = [];
+      let sqErrSingleSum = 0, singleCount = 0;
+
+      [1, 2, 3].forEach(nid => {
+        const node = simState.nodes[nid - 1];
+        if (node.occluded) {
+          simState.nodeOnline[nid] = false;
+          return;
+        }
+        const locDets = [];
+        const allSimTargets = [...simState.targets, ...simState.crowd.map((c, idx) => ({ id: `C${idx}`, trueX: c.x, trueY: c.y, vx: c.vx || 0, vy: c.vy || 0, isStatic: false, crowd: true }))];
+        allSimTargets.forEach(p => {
+          const dx = p.trueX - node.x, dy = p.trueY - node.y;
+          const r = Math.hypot(dx, dy);
+          const ang = wrapAngle(Math.atan2(dy, dx) - node.boresight);
+          const prob = p.isStatic ? 0.35 : (1.0 - dropP);
+          if (r >= 0.2 && r <= node.maxRange && Math.abs(ang) <= node.fovHalf && Math.random() <= prob) {
+            const mr = Math.max(0.2, r + gaussianRandom(0, sigmaR));
+            const ma = Math.atan2(dy, dx) + gaussianRandom(0, sigmaThetaRad);
+            const rx = node.x + mr * Math.cos(ma), ry = node.y + mr * Math.sin(ma);
+            const cs = Math.cos(node.boresight), sn = Math.sin(node.boresight);
+            const lx = (rx - node.x) * sn - (ry - node.y) * cs;
+            const ly = (rx - node.x) * cs + (ry - node.y) * sn;
+            locDets.push({ x: lx, y: ly, vCms: 0 });
+            if (!p.crowd && p.rawDetections) {
+              p.rawDetections.push({ nodeId: node.id, x: rx, y: ry });
+              p.activeNodes.push(node.id);
+              if (nid === 1) {
+                const sErr = Math.hypot(rx - p.trueX, ry - p.trueY);
+                sqErrSingleSum += sErr * sErr; singleCount++;
+              }
+            }
+          }
+        });
+
+        const wire = packPacket32Idx(nid, locDets.slice(0, 3), 12 + nid * 4, simState.seqCounter, nowMs, 0x03);
+        const rx = unpackPacket32Idx(wire);
+        if (!rx) { simState.latestMetrics.crcErrors++; return; }
+        simState.nodeOnline[nid] = true;
+        simState.nodeLastRxMs[nid] = nowMs;
+        simState.nodeLastSeq[nid] = rx.seq;
+        for (const d of rx.targets) {
+          const cs = Math.cos(node.boresight), sn = Math.sin(node.boresight);
+          const rmX = node.x + d.y * cs + d.x * sn;
+          const rmY = node.y + d.y * sn - d.x * cs;
+          if (!isInsideRoomGeofenceIdx(rmX, rmY, L)) {
+            simState.latestMetrics.hallRejected++;
+            continue;
+          }
+          const ca = Math.cos(Math.atan2(rmY - node.y, rmX - node.x)), sa = Math.sin(Math.atan2(rmY - node.y, rmX - node.x));
+          const vr = sigmaR * sigmaR, vt = Math.pow(Math.max(0.2, Math.hypot(rmX - node.x, rmY - node.y)) * sigmaThetaRad, 2);
+          const R = [[vr * ca * ca + vt * sa * sa, (vr - vt) * ca * sa], [(vr - vt) * ca * sa, vr * sa * sa + vt * ca * ca]];
+          batchDets.push({ nodeId: nid, x: rmX, y: rmY, R, ageS: rx.sampleAgeMs / 1000.0 });
+        }
+      });
+
+      commitBatchIdx(batchDets, L);
+
+      // Direct N4 HLK-LD2410B independent moving/stationary presence evaluation
+      const n4Node = simState.nodes[3];
+      let anyStaticHeld = false, activeStaticGate = 3, movCm = 0, statCm = 0, stFlags = 0;
+      if (!n4Node.occluded) {
+        simState.targets.forEach(tgt => {
+          const dx = tgt.trueX - n4Node.x, dy = tgt.trueY - n4Node.y;
+          const r = Math.hypot(dx, dy);
+          const ang = Math.abs(wrapAngle(Math.atan2(dy, dx) - n4Node.boresight));
+          if (r >= 0.2 && r <= n4Node.maxRange && ang <= n4Node.fovHalf) {
+            const g = Math.min(6, Math.floor(r / 0.75));
+            tgt.activeNodes.push(`N4(G${g})`);
+            if (tgt.isStatic) {
+              stFlags |= 0x02; statCm = Math.round(r * 100);
+              anyStaticHeld = true; activeStaticGate = g;
+            } else {
+              stFlags |= 0x01; movCm = Math.round(r * 100);
+            }
+          }
+        });
+      }
+      const n4RawHold = !n4Node.occluded && parseLD2410BIdx(stFlags, movCm, statCm, Math.max(movCm, statCm));
+      if (n4RawHold) simState.n4LastRawT = t;
+      const n4HoldTotal = n4RawHold || ((t - simState.n4LastRawT) <= simState.n4SensorHoldS);
+
+      const conf = simState.tracks.filter(tr => tr.active && tr.confirmed);
+      if (conf.length > 0 || n4HoldTotal) { simState.occupied = true; simState.lastPresenceT = t; }
+      else if (simState.occupied && (t - simState.lastPresenceT) * 1000.0 >= CANON_CONFIG.occupancyHoldOffMs) { simState.occupied = false; }
+
+      // Evaluate tracks honestly against simulated targets (display + penalized RMSE)
+      const evalCost = simState.targets.map(tg => conf.map(tr => Math.hypot(tr.x[0] - tg.trueX, tr.x[1] - tg.trueY)));
+      const evalValid = simState.targets.map((_, ti) => conf.map((__, ci) => evalCost[ti][ci] <= 1.50));
+      const evalAssign = (conf.length > 0 && simState.targets.length > 0) ? solveOptimalSmall(evalCost, evalValid, simState.targets.length, conf.length) : new Array(simState.targets.length).fill(-1);
+
+      let sqErrEkfSum = 0;
+      simState.targets.forEach((tgt, ti) => {
+        const ci = evalAssign[ti];
+        if (ci >= 0) {
+          const tr = conf[ci];
+          if (simState.gtTrackId[tgt.id] && simState.gtTrackId[tgt.id] !== tr.id) simState.latestMetrics.idSwitches++;
+          simState.gtTrackId[tgt.id] = tr.id;
+          tgt.matchedTrackId = tr.id;
+          tgt.estX = tr.x[0]; tgt.estY = tr.x[1]; tgt.estVx = tr.x[2]; tgt.estVy = tr.x[3];
+          tgt.P = tr.P;
+          tgt.lastError = evalCost[ti][ci];
+          tgt.trail.push({ x: tgt.estX, y: tgt.estY });
+          if (tgt.trail.length > 35) tgt.trail.shift();
+          sqErrEkfSum += tgt.lastError * tgt.lastError;
+        } else {
+          tgt.matchedTrackId = null;
+          tgt.estVx = 0; tgt.estVy = 0;
+          // Static target intentionally relies on N4 presence hold rather than LD2450 moving track
+          const penalty = tgt.isStatic ? 0.35 : 1.50;
+          tgt.lastError = tgt.isStatic ? Math.hypot(tgt.estX - tgt.trueX, tgt.estY - tgt.trueY) : penalty;
+          sqErrEkfSum += tgt.lastError * tgt.lastError;
+        }
+      });
+
+      const ekfRmse = Math.sqrt(sqErrEkfSum / Math.max(1, simState.targets.length));
+      const singleRmse = singleCount > 0 ? Math.sqrt(sqErrSingleSum / singleCount) : simState.latestMetrics.singleRmse;
+      const rtiOut = solveRtiBaseline(L);
+
+      simState.latestMetrics.ekfRmse = ekfRmse;
+      simState.latestMetrics.singleRmse = singleRmse;
+      simState.latestMetrics.rtiRmse = rtiOut.multiFrameRtiRmse;
+      simState.latestMetrics.rtiInstantVoxelErr = rtiOut.instDominantVoxelErr;
+      simState.latestMetrics.staticLocked = anyStaticHeld || n4HoldTotal;
+      simState.latestMetrics.staticGate = activeStaticGate;
+      simState.latestMetrics.occupied = simState.occupied;
+
+      simState.history.t.push(t);
+      simState.history.ekfRmse.push(ekfRmse);
+      simState.history.singleRmse.push(singleRmse);
+      simState.history.rtiRmse.push(rtiOut.multiFrameRtiRmse);
+
+      if (simState.history.t.length > 100) {
+        simState.history.t.shift(); simState.history.ekfRmse.shift();
+        simState.history.singleRmse.shift(); simState.history.rtiRmse.shift();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. HIGH-DPI CANVAS RENDERING (2D FLOORPLAN + RMSE CHART)
+    // -------------------------------------------------------------------------
+    function resizeCanvases() {
+      ['floorplan-canvas', 'rmse-canvas'].forEach(id => {
+        const canvas = document.getElementById(id);
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(200, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(150, Math.floor(rect.height * dpr));
+      });
+    }
+
+    function renderFloorplan(ctx, width, height) {
+      const dpr = width / (ctx.canvas.clientWidth || width);
+      const L = simState.roomSize;
+      const pad = Math.min(width, height) * 0.12;
+      const plotSize = Math.min(width, height) - 2 * pad;
+      const offsetX = (width - plotSize) / 2;
+      const offsetY = (height - plotSize) / 2;
+
+      const toPxX = x => offsetX + (x / L) * plotSize;
+      const toPxY = y => offsetY + plotSize - (y / L) * plotSize; // y=0 at bottom-left
+
+      // Background
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, width, height);
+
+      // Outer corridor zone (for hall crowd context)
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.fillRect(offsetX - pad * 0.65, offsetY - pad * 0.65, plotSize + pad * 1.3, plotSize + pad * 1.3);
+
+      // Room interior
+      ctx.fillStyle = '#0c1324';
+      ctx.fillRect(offsetX, offsetY, plotSize, plotSize);
+
+      // Optional: Real Reconstructed 4-Node (6-Link) Tikhonov Wi-Fi RTI Attenuation Grid
+      if (document.getElementById('chk-rti').checked) {
+        const gridN = simState.rtiGridN;
+        const cellW = plotSize / gridN;
+        let maxVal = 1e-4;
+        for (let i = 0; i < simState.rtiGrid.length; i++) if (simState.rtiGrid[i] > maxVal) maxVal = simState.rtiGrid[i];
+        for (let gx = 0; gx < gridN; gx++) {
+          for (let gy = 0; gy < gridN; gy++) {
+            const norm = simState.rtiGrid[gx * gridN + gy] / maxVal;
+            const alpha = Math.min(0.48, norm * 0.45);
+            ctx.fillStyle = `rgba(244, 63, 94, ${alpha})`;
+            ctx.fillRect(offsetX + gx * cellW, offsetY + (gridN - 1 - gy) * cellW, cellW, cellW);
+          }
+        }
+      }
+
+      // 0.5m Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1 * dpr;
+      for (let m = 0; m <= L + 0.01; m += 0.5) {
+        const px = toPxX(m);
+        const py = toPxY(m);
+        ctx.beginPath(); ctx.moveTo(px, offsetY); ctx.lineTo(px, offsetY + plotSize); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(offsetX, py); ctx.lineTo(offsetX + plotSize, py); ctx.stroke();
+      }
+
+      // Axis Labels
+      ctx.fillStyle = '#64748b';
+      ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      for (let m = 0; m <= L + 0.01; m += 1.0) {
+        ctx.fillText(`${m.toFixed(0)}m`, toPxX(m), offsetY + plotSize + 15 * dpr);
+      }
+      ctx.textAlign = 'right';
+      for (let m = 0; m <= L + 0.01; m += 1.0) {
+        ctx.fillText(`${m.toFixed(0)}m`, offsetX - 8 * dpr, toPxY(m) + 3 * dpr);
+      }
+
+      // Radar FoV Cones (±60 deg)
+      if (document.getElementById('chk-fov').checked) {
+        simState.nodes.forEach(node => {
+          const nx = toPxX(node.x);
+          const ny = toPxY(node.y);
+          const rPx = (Math.min(node.maxRange, L * 1.15) / L) * plotSize;
+          // Canvas angle has +y downward, so invert mathematical angle
+          const startA = -(node.boresight + node.fovHalf);
+          const endA = -(node.boresight - node.fovHalf);
+
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.arc(nx, ny, rPx, startA, endA);
+          ctx.closePath();
+
+          if (node.occluded) {
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.05)';
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+          } else if (node.model === 'HLK-LD2410B') {
+            ctx.fillStyle = 'rgba(167, 139, 250, 0.05)';
+            ctx.strokeStyle = 'rgba(167, 139, 250, 0.25)';
+          } else {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.045)';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+          }
+          ctx.fill();
+          ctx.setLineDash([4 * dpr, 4 * dpr]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
+      }
+
+      // Room Perimeter Walls
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.strokeRect(offsetX, offsetY, plotSize, plotSize);
+
+      // Outside Hall Spectators (if Fault Case B active)
+      simState.crowd.forEach((cr, idx) => {
+        const cx = toPxX(cr.x);
+        const cy = toPxY(cr.y);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `${9 * dpr}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`Crowd-${idx + 1} (Gated Out)`, cx, cy - 8 * dpr);
+      });
+
+      // Targets: Trails, Raw Scatter, Ground Truth, EKF Fused Reticle
+      const showRaw = document.getElementById('chk-raw').checked;
+      simState.targets.forEach(tgt => {
+        // EKF Trajectory Trail
+        if (tgt.trail.length > 1) {
+          ctx.beginPath();
+          tgt.trail.forEach((pt, i) => {
+            if (i === 0) ctx.moveTo(toPxX(pt.x), toPxY(pt.y));
+            else ctx.lineTo(toPxX(pt.x), toPxY(pt.y));
+          });
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+          ctx.lineWidth = 2 * dpr;
+          ctx.stroke();
+        }
+
+        // Raw Single-Node Detections
+        if (showRaw) {
+          tgt.rawDetections.forEach(rd => {
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
+            ctx.beginPath();
+            ctx.arc(toPxX(rd.x), toPxY(rd.y), 3.2 * dpr, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // Ground Truth Position (Emerald Solid Circle)
+        const gx = toPxX(tgt.trueX);
+        const gy = toPxY(tgt.trueY);
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 6 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+
+        // EKF Estimated Position + 95% Uncertainty Ellipse (Cyan Ring)
+        const ex = toPxX(tgt.estX);
+        const ey = toPxY(tgt.estY);
+        const rx = Math.max(8 * dpr, Math.sqrt(tgt.P[0][0]) * 2.2 * (plotSize / L));
+        const ry = Math.max(8 * dpr, Math.sqrt(tgt.P[1][1]) * 2.2 * (plotSize / L));
+
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 1.8 * dpr;
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crosshair center
+        ctx.beginPath();
+        ctx.moveTo(ex - 5 * dpr, ey); ctx.lineTo(ex + 5 * dpr, ey);
+        ctx.moveTo(ex, ey - 5 * dpr); ctx.lineTo(ex, ey + 5 * dpr);
+        ctx.stroke();
+
+        // Label badge
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `bold ${10 * dpr}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'left';
+        const tag = `${tgt.id} (${tgt.estX.toFixed(1)},${tgt.estY.toFixed(1)})`;
+        ctx.fillText(tag, ex + 9 * dpr, ey - 6 * dpr);
+      });
+
+      // Corner Radar Hardware Nodes (N1..N4)
+      simState.nodes.forEach(node => {
+        const nx = toPxX(node.x);
+        const ny = toPxY(node.y);
+        const box = 11 * dpr;
+
+        ctx.fillStyle = node.occluded ? '#f43f5e' : (node.model === 'HLK-LD2410B' ? '#a78bfa' : '#38bdf8');
+        ctx.strokeStyle = '#070b14';
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.rect(nx - box / 2, ny - box / 2, box, box);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = node.occluded ? '#fda4af' : '#e2e8f0';
+        ctx.font = `bold ${10 * dpr}px "JetBrains Mono", monospace`;
+        ctx.textAlign = node.x === 0 ? 'left' : 'right';
+        const labelOffsetX = node.x === 0 ? 8 * dpr : -8 * dpr;
+        const labelOffsetY = node.y === 0 ? 15 * dpr : -8 * dpr;
+        const statusStr = node.occluded ? `${node.id} [OCCLUDED]` : `${node.id} (${node.model.replace('HLK-', '')})`;
+        ctx.fillText(statusStr, nx + labelOffsetX, ny + labelOffsetY);
+      });
+    }
+
+    function renderRmseChart(ctx, width, height) {
+      const dpr = width / (ctx.canvas.clientWidth || width);
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, width, height);
+
+      const padL = 38 * dpr;
+      const padR = 12 * dpr;
+      const padT = 14 * dpr;
+      const padB = 22 * dpr;
+      const plotW = width - padL - padR;
+      const plotH = height - padT - padB;
+      const maxY = 3.2; // meters
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1 * dpr;
+      ctx.fillStyle = '#64748b';
+      ctx.font = `${9.5 * dpr}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'right';
+
+      [0, 0.5, 1.0, 2.0, 3.0].forEach(val => {
+        const y = padT + plotH - (val / maxY) * plotH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+        ctx.fillText(`${val.toFixed(1)}m`, padL - 5 * dpr, y + 3 * dpr);
+      });
+
+      // 0.50m Target Threshold Line
+      const yThresh = padT + plotH - (0.5 / maxY) * plotH;
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.moveTo(padL, yThresh); ctx.lineTo(padL + plotW, yThresh); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const h = simState.history;
+      if (h.t.length < 2) return;
+
+      const drawSeries = (arr, color, dash = [], lw = 2) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw * dpr;
+        ctx.setLineDash(dash.map(d => d * dpr));
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = padL + (i / (arr.length - 1)) * plotW;
+          const y = padT + plotH - (Math.min(maxY, v) / maxY) * plotH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+
+      drawSeries(h.rtiRmse, '#fb7185', [2, 3], 1.7);
+      drawSeries(h.singleRmse, '#fbbf24', [5, 4], 1.6);
+      drawSeries(h.ekfRmse, '#22d3ee', [], 2.4);
+    }
+
+    function updateDomTelemetry() {
+      const m = simState.latestMetrics;
+      document.getElementById('kpi-ekf-rmse').textContent = `${m.ekfRmse.toFixed(2)} m`;
+      document.getElementById('kpi-rti-rmse').textContent = `${m.rtiRmse.toFixed(2)} m`;
+      const rtiSub = document.getElementById('kpi-rti-sub');
+      if (rtiSub) rtiSub.textContent = `40f 1-to-1 | 1-vox: ${m.rtiInstantVoxelErr.toFixed(2)}m | IDSw:${m.idSwitches}`;
+      document.getElementById('sim-clock').textContent = `t = ${simState.time.toFixed(1)}s`;
+
+      const staticStatus = document.getElementById('kpi-static-status');
+      const staticBadge = document.getElementById('kpi-static-badge');
+      if (m.staticLocked) {
+        staticStatus.textContent = `LOCKED (G${m.staticGate}) | ${m.occupied ? 'OCC ON' : 'OFF'}`;
+        staticStatus.className = 'font-mono text-lg font-extrabold text-emerald-400';
+        staticBadge.textContent = 'LD2410 ACTIVE';
+      } else {
+        staticStatus.textContent = m.occupied ? 'HUB 2s HOLD' : 'STANDBY';
+        staticStatus.className = 'font-mono text-lg font-extrabold text-slate-400';
+      }
+
+      const tbody = document.getElementById('target-table-body');
+      tbody.innerHTML = simState.targets.map(tgt => `
+        <tr>
+          <td class="px-3 py-2 font-bold text-white">${tgt.id} ${tgt.matchedTrackId ? `(TRK#${tgt.matchedTrackId})` : ''}</td>
+          <td class="px-3 py-2">
+            ${tgt.isStatic
+              ? '<span class="rounded bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-bold text-purple-300">STATIC HOLD</span>'
+              : '<span class="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">MOVING</span>'}
+          </td>
+          <td class="px-3 py-2 text-slate-400">(${tgt.trueX.toFixed(2)}, ${tgt.trueY.toFixed(2)})</td>
+          <td class="px-3 py-2 font-bold text-cyan-300">(${tgt.estX.toFixed(2)}, ${tgt.estY.toFixed(2)} | ${tgt.estVx.toFixed(2)},${tgt.estVy.toFixed(2)})</td>
+          <td class="px-3 py-2 font-bold ${tgt.lastError < 0.5 ? 'text-emerald-400' : 'text-amber-400'}">${tgt.lastError.toFixed(2)} m</td>
+          <td class="px-3 py-2 text-[11px] text-slate-300">${tgt.activeNodes.join(', ') || 'EKF Coast'} | seq:${simState.seqCounter}</td>
+        </tr>
+      `).join('');
+
+      updateNodeCards();
+    }
+
+    function updateNodeCards() {
+      const grid = document.getElementById('node-status-grid');
+      grid.innerHTML = simState.nodes.map(n => `
+        <div class="rounded-xl border ${n.occluded ? 'border-rose-500/40 bg-rose-950/20' : 'border-slate-800 bg-slate-950/80'} p-2.5 font-mono text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white">${n.id} · ${n.model}</span>
+            <span class="rounded px-1.5 py-0.5 text-[10px] font-bold ${n.occluded ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/15 text-emerald-400'}">
+              ${n.occluded ? 'LOS BLOCKED' : n.slotMs}
+            </span>
+          </div>
+          <div class="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Pos: (${n.x.toFixed(0)}m, ${n.y.toFixed(0)}m)</span>
+            <span>${n.role}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. HIGH-RES COMPOSITE PNG EXPORTER FOR PRESENTATION SLIDES
+    // -------------------------------------------------------------------------
+    function exportPPTFigure() {
+      const expCanvas = document.createElement('canvas');
+      expCanvas.width = 1600;
+      expCanvas.height = 900;
+      const ctx = expCanvas.getContext('2d');
+
+      // Dark presentation canvas background
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, 1600, 900);
+
+      // Header Banner
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 1600, 88);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 88); ctx.lineTo(1600, 88); ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 16px "JetBrains Mono", monospace';
+      ctx.fillText('OVERCLOCK 2027 // CH-01 OPEN INNOVATION — TEAM XERO MODEL B SIMULATION', 36, 34);
+
+      const scSelect = document.getElementById('scenario-select');
+      const scText = scSelect.options[scSelect.selectedIndex].text;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.fillText(`Model B (3× HLK-LD2450 + 1× HLK-LD2410 ESP-NOW Mesh) — ${scText}`, 36, 68);
+
+      // Left Panel: 2D Floorplan (760x760)
+      const fpCanvas = document.createElement('canvas');
+      fpCanvas.width = 760;
+      fpCanvas.height = 760;
+      renderFloorplan(fpCanvas.getContext('2d'), 760, 760);
+      ctx.drawImage(fpCanvas, 36, 112);
+
+      // Right Top Panel: RMSE Chart (740x360)
+      const rmCanvas = document.createElement('canvas');
+      rmCanvas.width = 740;
+      rmCanvas.height = 360;
+      renderRmseChart(rmCanvas.getContext('2d'), 740, 360);
+      ctx.drawImage(rmCanvas, 824, 112);
+
+      // Right Bottom Panel: Quantitative Summary Card (740x375)
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(824, 496, 740, 376, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 18px "JetBrains Mono", monospace';
+      ctx.fillText('QUANTITATIVE BENCHMARK SUMMARY (MODEL B vs BASELINES)', 852, 536);
+
+      const m = simState.latestMetrics;
+      const rows = [
+        ['Architecture Selected', '3× HLK-LD2450 + 1× HLK-LD2410B + 3× ESP32-C6 + 1× ESP32-S3'],
+        ['Core / Full Prototype Cost', '₹5,662 Core Electronics  |  ₹6,582 Complete On-Site Kit'],
+        ['Fused EKF 2D Position RMSE', `${m.ekfRmse.toFixed(2)} m  (vs ${m.singleRmse.toFixed(2)} m Single Radar & ${m.rtiRmse.toFixed(2)} m Wi-Fi RTI)`],
+        ['Stationary Presence Hold', 'N4 HLK-LD2410B 5.0m (82.4% Central Floor; Room-Level Hold Only)'],
+        ['TDMA ESP-NOW Telemetry', '40 ms Superframe (19.20 kbps App / 7.68 kbps @ 10 Hz Unique + CRC16)'],
+        [`Room Coverage (${simState.roomSize}m×${simState.roomSize}m)`, simState.roomSize === 4 ? '100.0% >=2-Radar Overlap' : '100.0% >=1 / 95.5% >=2 / 81.3% All-3']
+      ];
+
+      rows.forEach((r, idx) => {
+        const y = 582 + idx * 46;
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 15px Inter, sans-serif';
+        ctx.fillText(r[0] + ':', 852, y);
+        ctx.fillStyle = idx === 2 ? '#38bdf8' : '#f8fafc';
+        ctx.font = 'bold 15px "JetBrains Mono", monospace';
+        ctx.fillText(r[1], 1105, y);
+      });
+
+      const dataUrl = expCanvas.toDataURL('image/png');
+      document.getElementById('exported-preview-img').src = dataUrl;
+      const dlLink = document.getElementById('modal-download-link');
+      dlLink.href = dataUrl;
+
+      const modal = document.getElementById('export-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      // Trigger automatic download
+      dlLink.click();
+      showToast('Simulation Figure Exported', 'Saved OVERCLOCK_2027_Simulation_Result.png.');
+    }
+
+    function closeExportModal() {
+      const modal = document.getElementById('export-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. INTERACTIVE CLICK-TO-PLACE STATIC OCCUPANT & MAIN LOOP
+    // -------------------------------------------------------------------------
+    function setupCanvasInteraction() {
+      const fpCanvas = document.getElementById('floorplan-canvas');
+      fpCanvas.addEventListener('click', (e) => {
+        const rect = fpCanvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const clickY = e.clientY - rect.top;
+        const L = simState.roomSize;
+        const pad = Math.min(rect.width, rect.height) * 0.12;
+        const plotSize = Math.min(rect.width, rect.height) - 2 * pad;
+        const offsetX = (rect.width - plotSize) / 2;
+        const offsetY = (rect.height - plotSize) / 2;
+
+        const roomX = ((clickX - offsetX) / plotSize) * L;
+        const roomY = ((offsetY + plotSize - clickY) / plotSize) * L;
+
+        if (roomX >= 0.2 && roomX <= L - 0.2 && roomY >= 0.2 && roomY <= L - 0.2) {
+          const staticTgt = simState.targets.find(t => t.isStatic);
+          if (staticTgt) {
+            staticTgt.trueX = roomX;
+            staticTgt.trueY = roomY;
+            staticTgt.estX = roomX;
+            staticTgt.estY = roomY;
+            staticTgt.trail = [];
+            showToast('Static Target Moved', `Repositioned ${staticTgt.id} to (${roomX.toFixed(2)}m, ${roomY.toFixed(2)}m).`);
+          }
+        }
+      });
+    }
+
+    let lastFrameTime = 0;
+    let accumulator = 0;
+    function animationLoop(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const elapsed = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+      lastFrameTime = timestamp;
+
+      if (simState.running) {
+        accumulator += elapsed;
+        while (accumulator >= 0.1) {
+          stepPhysics(0.1);
+          accumulator -= 0.1;
+        }
+        updateDomTelemetry();
+      }
+
+      const fp = document.getElementById('floorplan-canvas');
+      const rm = document.getElementById('rmse-canvas');
+      if (fp && rm && !document.getElementById('tab-sim').classList.contains('hidden')) {
+        renderFloorplan(fp.getContext('2d'), fp.width, fp.height);
+        renderRmseChart(rm.getContext('2d'), rm.width, rm.height);
+      }
+
+      requestAnimationFrame(animationLoop);
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. BUILT CIRCUIT SCHEMATIC CANVAS & WOKWI PACK POPULATOR
+    // -------------------------------------------------------------------------
+    let activeCircuitStation = 'all';
+
+    const CIRCUIT_STATION_DETAILS = {
+      all: {
+        title: 'ALL STATIONS // L2 NON-OPPOSING 3+1 MESH WIRING',
+        desc: '3x HLK-LD2450 nodes (NW, NE, W-Mid) wire to ESP32-C6 UART1 (GPIO 6/7), while N4 HLK-LD2410B wires directly at N-Mid (2.5,5) to ESP32-S3 Hub.',
+        pins: [
+          ['LD2450 TX (N1-N3)', 'ESP32-C6 GPIO 6', '256kbps UART1 RX'],
+          ['LD2450 RX (N1-N3)', 'ESP32-C6 GPIO 7', '256kbps UART1 TX'],
+          ['ESP32-C6 ESP-NOW', 'ESP32-S3 Ch 6', '40ms TDMA (19.2kbps / 32B)'],
+          ['N4 LD2410B OUT', 'ESP32-S3 GPIO 5', '3.3V Static Presence Hold'],
+          ['N4 LD2410B TX/RX', 'S3 GPIO 18 / 17', '256kbps Direct UART1'],
+          ['SSD1306 SDA/SCL', 'S3 GPIO 8 / 9', 'I2C 0x3C (3.3V)'],
+          ['Relay / Buzzer DRV', 'S3 IO4 / IO6->S8050', '3.3V Opto / NPN Piezo']
+        ]
+      },
+      edge: {
+        title: 'N1–N3 EDGE STATION (×3, NON-OPPOSING L2)',
+        desc: 'Each node uses 1.25mm 4-pin JST breakout cable to ESP32-C6 Mini UART1 (GPIO 6/7, keeping GPIO 16/17 UART0 free) + 100uF/100nF caps on 5V/2A+ rail.',
+        pins: [
+          ['LD2450 Pin 1 (5V)', '5V/2A+ Rail + Caps', '100uF + 100nF'],
+          ['LD2450 Pin 2 (GND)', 'Common Star GND', '0V Reference'],
+          ['LD2450 Pin 3 (TX)', 'ESP32-C6 GPIO 6', '3.3V TTL 256000 8N1'],
+          ['LD2450 Pin 4 (RX)', 'ESP32-C6 GPIO 7', '3.3V TTL 256000 8N1'],
+          ['Status LED (+)', 'ESP32-C6 GPIO 2', 'Packet Sync Flash'],
+          ['TDMA Slots', '+4 / +14 / +24 ms', '0-2ms BCN | -DNODE_ID=1,2,3']
+        ]
+      },
+      n4: {
+        title: 'N4 STATIC PRESENCE STATION (DIRECT TO HUB)',
+        desc: 'Co-located at N-Mid (2.5, 5.0) -90d directly on Hub — 5.0 m range covers 82.4% central/south floor via 0.75 m gates.',
+        pins: [
+          ['LD2410B VCC', '5V/2A+ Rail + Caps', '100uF + 100nF'],
+          ['LD2410B GND', 'ESP32-S3 GND', 'Common Star GND'],
+          ['LD2410B OUT', 'ESP32-S3 GPIO 5', 'HIGH = Still Presence Hold'],
+          ['LD2410B TX', 'ESP32-S3 GPIO 18', 'Serial1 RX (256kbps)'],
+          ['LD2410B RX', 'ESP32-S3 GPIO 17', 'Serial1 TX (256kbps)']
+        ]
+      },
+      hub: {
+        title: 'ESP32-S3 HUB + OLED + OPTO-RELAY + S8050 BUZZER',
+        desc: 'Runs FreeRTOS Queue + 10 Hz 3-Track NN-EKF fusion, renders live L2 map on 0.96" OLED (5 Hz), and drives isolated LED load + NPN buzzer.',
+        pins: [
+          ['SSD1306 VCC / GND', 'S3 3V3 / GND.1', '3.3V Logic Power'],
+          ['SSD1306 SDA / SCL', 'S3 GPIO 8 / 9', 'I2C Scan 0x3C/0x3D'],
+          ['Opto-Relay IN', 'S3 GPIO 4', '3.3V Trigger -> LED Load'],
+          ['Opto-Relay COM/NO', '3.3V / LED Load', 'Low-Voltage Indicator'],
+          ['NPN S8050 + 1k', 'S3 GPIO 6 -> Piezo', 'Safe Buffered Alert'],
+          ['Hub Power', '5V/2A+ PSU + Caps', '100uF + 100nF (No Dual 5V)']
+        ]
+      }
+    };
+
+    function selectCircuitStation(st) {
+      activeCircuitStation = st;
+      ['all', 'edge', 'n4', 'hub'].forEach(key => {
+        const b = document.getElementById(`circ-btn-${key}`);
+        if (b) {
+          b.className = (key === st)
+            ? 'rounded-lg bg-cyan-500 px-3 py-1.5 font-mono text-xs font-bold text-slate-950 transition'
+            : 'rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs font-semibold text-slate-300 hover:text-white transition';
+        }
+      });
+      const info = CIRCUIT_STATION_DETAILS[st];
+      document.getElementById('circ-detail-title').textContent = info.title;
+      document.getElementById('circ-detail-desc').textContent = info.desc;
+      document.getElementById('circ-pin-tbody').innerHTML = info.pins.map(([a, b, c]) =>
+        `<tr><td class="py-1.5 pr-2 text-cyan-300">${a}</td><td class="py-1.5 pr-2 text-emerald-300">${b}</td><td class="py-1.5 text-slate-400">${c}</td></tr>`
+      ).join('');
+      renderCircuitCanvas();
+    }
+
+    function drawCircuitBox(ctx, x, y, w, h, title, lines, color, dim) {
+      ctx.save();
+      ctx.globalAlpha = dim ? 0.25 : 1.0;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dim ? 1.2 : 2.2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = 'bold 12px JetBrains Mono, monospace';
+      ctx.fillText(title, x + 12, y + 22);
+
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = dim ? 0.15 : 0.35;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 10, y + 30);
+      ctx.lineTo(x + w - 10, y + 30);
+      ctx.stroke();
+
+      ctx.globalAlpha = dim ? 0.25 : 0.95;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px JetBrains Mono, monospace';
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, x + 12, y + 50 + idx * 18);
+      });
+      ctx.restore();
+    }
+
+    function drawCircuitWire(ctx, x1, y1, x2, y2, color, label, dashed, dim) {
+      ctx.save();
+      ctx.globalAlpha = dim ? 0.2 : 0.95;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Arrow head
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - 9 * Math.cos(ang - 0.35), y2 - 9 * Math.sin(ang - 0.35));
+      ctx.lineTo(x2 - 9 * Math.cos(ang + 0.35), y2 - 9 * Math.sin(ang + 0.35));
+      ctx.closePath();
+      ctx.fill();
+
+      if (label) {
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        ctx.font = 'bold 10px JetBrains Mono, monospace';
+        const tw = ctx.measureText(label).width + 10;
+        ctx.fillStyle = '#070b14';
+        ctx.fillRect(mx - tw / 2, my - 9, tw, 18);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(mx - tw / 2, my - 9, tw, 18);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my);
+      }
+      ctx.restore();
+    }
+
+    function renderCircuitCanvas() {
+      const c = document.getElementById('circuit-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const W = c.width, H = c.height;
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+
+      // Grid
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 35) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 35) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 15px Inter, sans-serif';
+      ctx.fillText('OVERCLOCK 2027 — Model B 4-Board Circuit & Pin-to-Pin Wiring Diagram', 24, 30);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.fillText('3x HLK-LD2450 (ESP32-C6 TDMA, 32B CRC16) + Direct N4 HLK-LD2410B -> ESP32-S3 Hub + SSD1306 + 3.3V Opto-Relay', 24, 50);
+
+      const st = activeCircuitStation;
+      const dEdge = (st !== 'all' && st !== 'edge');
+      const dN4   = (st !== 'all' && st !== 'n4');
+      const dHub  = (st !== 'all' && st !== 'hub');
+
+      // Edge Radars + C6 Nodes
+      drawCircuitBox(ctx, 24, 80, 220, 125, 'N1: HLK-LD2450 (0,5 -50d)', ['1.25mm JST Breakout', '5V/2A+ & 100uF/100nF', 'TX -> C6 GPIO 6', 'RX <- C6 GPIO 7'], '#38bdf8', dEdge);
+      drawCircuitBox(ctx, 24, 240, 220, 125, 'N2: HLK-LD2450 (5,5 -130d)', ['1.25mm JST Breakout', '5V/2A+ & 100uF/100nF', 'TX -> C6 GPIO 6', 'RX <- C6 GPIO 7'], '#fbbf24', dEdge);
+      drawCircuitBox(ctx, 24, 400, 220, 125, 'N3: HLK-LD2450 (0,2.5 0d)', ['1.25mm JST Breakout', '5V/2A+ & 100uF/100nF', 'TX -> C6 GPIO 6', 'RX <- C6 GPIO 7'], '#34d399', dEdge);
+
+      drawCircuitBox(ctx, 305, 80, 200, 125, 'ESP32-C6 (NODE_ID=1)', ['TDMA Slot: +4ms / 40ms', 'UART1: 256kbps (IO6/7)', 'ESP-NOW Ch6 -> Hub (32B)', '5V/2A+ PSU + Caps'], '#38bdf8', dEdge);
+      drawCircuitBox(ctx, 305, 240, 200, 125, 'ESP32-C6 (NODE_ID=2)', ['TDMA Slot: +14ms / 40ms', 'UART1: 256kbps (IO6/7)', 'ESP-NOW Ch6 -> Hub (32B)', '5V/2A+ PSU + Caps'], '#fbbf24', dEdge);
+      drawCircuitBox(ctx, 305, 400, 200, 125, 'ESP32-C6 (NODE_ID=3)', ['TDMA Slot: +24ms / 40ms', 'UART1: 256kbps (IO6/7)', 'ESP-NOW Ch6 -> Hub (32B)', '5V/2A+ PSU + Caps'], '#34d399', dEdge);
+
+      drawCircuitWire(ctx, 246, 142, 303, 142, '#38bdf8', 'UART1', false, dEdge);
+      drawCircuitWire(ctx, 246, 302, 303, 302, '#fbbf24', 'UART1', false, dEdge);
+      drawCircuitWire(ctx, 246, 462, 303, 462, '#34d399', 'UART1', false, dEdge);
+
+      // Hub
+      drawCircuitBox(ctx, 600, 140, 245, 245, 'HUB: ESP32-S3-DevKitC-1', [
+        'Ch6 Beacon 0-2ms + NN-EKF',
+        'GPIO 18/17 <- N4 UART1',
+        'GPIO 5  <- N4 OUT Hold',
+        'GPIO 8  -> OLED SDA (3V3)',
+        'GPIO 9  -> OLED SCL (3V3)',
+        'GPIO 4  -> 3.3V Opto-Relay',
+        'GPIO 6  -> 1k + NPN S8050',
+        'GPIO 10-12 -> N1-N3 LEDs',
+        '5V/2A+ Rail + 100uF/100nF'
+      ], '#22d3ee', dHub && dN4);
+
+      drawCircuitWire(ctx, 507, 142, 598, 205, '#38bdf8', '+4ms 32B', true, dEdge);
+      drawCircuitWire(ctx, 507, 302, 598, 260, '#fbbf24', '+14ms 32B', true, dEdge);
+      drawCircuitWire(ctx, 507, 462, 598, 315, '#34d399', '+24ms 32B', true, dEdge);
+
+      // Direct N4 LD2410
+      drawCircuitBox(ctx, 600, 445, 245, 115, 'N4: HLK-LD2410B (2.5,5)', [
+        'Wired DIRECT to Hub (No C6)',
+        'OUT -> S3 GPIO 5 (Static Hold)',
+        'TX/RX -> S3 GPIO 18 / 17',
+        '5V/2A+ + 100uF/100nF, GND'
+      ], '#a78bfa', dN4);
+      drawCircuitWire(ctx, 722, 443, 722, 387, '#a78bfa', 'GPIO 5 + UART1', false, dN4);
+
+      // Outputs
+      drawCircuitBox(ctx, 900, 80, 195, 130, '0.96" SSD1306 OLED', ['I2C Scan: 0x3C/0x3D', 'VCC: 3.3V ONLY, GND', 'SDA <- GPIO 8', 'SCL <- GPIO 9'], '#38bdf8', dHub);
+      drawCircuitBox(ctx, 900, 240, 195, 130, '3.3V OPTO-RELAY STAGE', ['VCC: 3.3V, GND', 'IN <- GPIO 4', 'COM/NO -> Zone LED', 'Low-Volt Indicator'], '#fb7185', dHub);
+      drawCircuitBox(ctx, 900, 400, 195, 130, 'NPN S8050 + TDMA LEDs', ['1k + S8050 <- GPIO 6', 'N1/N2/N3 <- 10/11/12', '220 ohm Resistors', 'GND Common'], '#fbbf24', dHub);
+
+      drawCircuitWire(ctx, 847, 185, 898, 145, '#38bdf8', 'I2C 8/9', false, dHub);
+      drawCircuitWire(ctx, 847, 270, 898, 305, '#fb7185', 'GPIO 4', false, dHub);
+      drawCircuitWire(ctx, 847, 345, 898, 455, '#fbbf24', 'GPIO 6', false, dHub);
+
+      // Footer note
+      ctx.fillStyle = '#0b1120';
+      ctx.fillRect(24, 582, 1072, 54);
+      ctx.strokeStyle = '#334155';
+      ctx.strokeRect(24, 582, 1072, 54);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.fillText('Compiled Firmware Status (0 warn): firmware_hub_s3 (RAM 14.8%, Flash 29.5%) | firmware_edge_c6 (RAM 13.3%, Flash 79.6%)', 38, 605);
+      ctx.fillText('All radar 5V rails decoupled with 100uF electrolytic + 100nF ceramic capacitors to prevent brownout resets.', 38, 624);
+    }
+
+    function exportCircuitPng() {
+      selectCircuitStation('all');
+      const c = document.getElementById('circuit-canvas');
+      const dataUrl = c.toDataURL('image/png');
+      const dl = document.createElement('a');
+      dl.href = dataUrl;
+      dl.download = 'OVERCLOCK_2027_Built_Circuit_Connections.png';
+      dl.click();
+      showToast('Circuit PNG Exported', 'Saved OVERCLOCK_2027_Built_Circuit_Connections.png.');
+    }
+
+    // BEGIN_WOKWI_EMBED (auto-synced from wokwi/)
+    const WOKWI_DIAGRAM_JSON = "{\n  \"version\": 1,\n  \"author\": \"Team XERO - OVERCLOCK 2027\",\n  \"editor\": \"wokwi\",\n  \"parts\": [\n    {\n      \"type\": \"board-esp32-s3-devkitc-1\",\n      \"id\": \"esp\",\n      \"top\": 0,\n      \"left\": 0,\n      \"attrs\": { \"flashSize\": \"8\", \"psramSize\": \"8\" }\n    },\n    {\n      \"type\": \"board-ssd1306\",\n      \"id\": \"oled1\",\n      \"top\": -190,\n      \"left\": -5,\n      \"attrs\": { \"i2cAddress\": \"0x3c\" }\n    },\n    {\n      \"type\": \"wokwi-relay-module\",\n      \"id\": \"relay1\",\n      \"top\": 40,\n      \"left\": 210,\n      \"attrs\": {}\n    },\n    {\n      \"type\": \"wokwi-buzzer\",\n      \"id\": \"bz1\",\n      \"top\": -150,\n      \"left\": 220,\n      \"attrs\": { \"volume\": \"0.1\", \"mode\": \"accurate\" }\n    },\n    {\n      \"type\": \"wokwi-resistor\",\n      \"id\": \"r_bz\",\n      \"top\": -55,\n      \"left\": 185,\n      \"attrs\": { \"value\": \"1000\" }\n    },\n    {\n      \"type\": \"chip-npn-s8050\",\n      \"id\": \"npn1\",\n      \"top\": -90,\n      \"left\": 260,\n      \"attrs\": {}\n    },\n    {\n      \"type\": \"wokwi-resistor\",\n      \"id\": \"r_zone\",\n      \"top\": 175,\n      \"left\": 210,\n      \"attrs\": { \"value\": \"220\" }\n    },\n    {\n      \"type\": \"wokwi-led\",\n      \"id\": \"led_zone\",\n      \"top\": 145,\n      \"left\": 300,\n      \"attrs\": { \"color\": \"red\", \"label\": \"ZONE\" }\n    },\n    {\n      \"type\": \"wokwi-slide-switch\",\n      \"id\": \"sw_ld2410\",\n      \"top\": 15,\n      \"left\": -190,\n      \"attrs\": { \"value\": \"1\" }\n    },\n    {\n      \"type\": \"wokwi-slide-switch\",\n      \"id\": \"sw_fault\",\n      \"top\": 95,\n      \"left\": -190,\n      \"attrs\": { \"value\": \"0\" }\n    },\n    {\n      \"type\": \"wokwi-resistor\",\n      \"id\": \"r_n1\",\n      \"top\": 185,\n      \"left\": -155,\n      \"attrs\": { \"value\": \"220\" }\n    },\n    {\n      \"type\": \"wokwi-led\",\n      \"id\": \"led_n1\",\n      \"top\": 165,\n      \"left\": -225,\n      \"attrs\": { \"color\": \"cyan\", \"label\": \"N1\" }\n    },\n    {\n      \"type\": \"wokwi-resistor\",\n      \"id\": \"r_n2\",\n      \"top\": 235,\n      \"left\": -155,\n      \"attrs\": { \"value\": \"220\" }\n    },\n    {\n      \"type\": \"wokwi-led\",\n      \"id\": \"led_n2\",\n      \"top\": 215,\n      \"left\": -225,\n      \"attrs\": { \"color\": \"orange\", \"label\": \"N2\" }\n    },\n    {\n      \"type\": \"wokwi-resistor\",\n      \"id\": \"r_n3\",\n      \"top\": 285,\n      \"left\": -155,\n      \"attrs\": { \"value\": \"220\" }\n    },\n    {\n      \"type\": \"wokwi-led\",\n      \"id\": \"led_n3\",\n      \"top\": 265,\n      \"left\": -225,\n      \"attrs\": { \"color\": \"limegreen\", \"label\": \"N3\" }\n    }\n  ],\n  \"connections\": [\n    [ \"esp:TX\", \"$serialMonitor:RX\", \"\", [] ],\n    [ \"esp:RX\", \"$serialMonitor:TX\", \"\", [] ],\n    [ \"oled1:GND\", \"esp:GND.1\", \"black\", [ \"v-18\", \"h-85\", \"v225\" ] ],\n    [ \"oled1:VCC\", \"esp:3V3.1\", \"red\", [ \"v-24\", \"h-92\", \"v225\" ] ],\n    [ \"oled1:SDA\", \"esp:8\", \"cyan\", [ \"v-30\", \"h-100\", \"v305\" ] ],\n    [ \"oled1:SCL\", \"esp:9\", \"yellow\", [ \"v-36\", \"h-108\", \"v330\" ] ],\n\n    [ \"relay1:GND\", \"esp:GND.2\", \"black\", [ \"h-20\", \"v145\" ] ],\n    [ \"relay1:VCC\", \"esp:5V\", \"red\", [ \"h-28\", \"v135\" ] ],\n    [ \"relay1:IN\", \"esp:4\", \"orange\", [ \"h-35\", \"v-50\", \"h-195\" ] ],\n    [ \"relay1:COM\", \"esp:3V3.2\", \"red\", [ \"h15\", \"v130\" ] ],\n    [ \"relay1:NO\", \"r_zone:1\", \"gold\", [ \"v20\", \"h-15\" ] ],\n    [ \"r_zone:2\", \"led_zone:A\", \"gold\", [ \"v0\" ] ],\n    [ \"led_zone:C\", \"esp:GND.2\", \"black\", [ \"v45\", \"h-220\" ] ],\n\n    [ \"esp:6\", \"r_bz:1\", \"purple\", [ \"v-45\", \"h85\" ] ],\n    [ \"r_bz:2\", \"npn1:BASE\", \"purple\", [ \"v-20\", \"h15\" ] ],\n    [ \"npn1:EMITTER\", \"esp:GND.3\", \"black\", [ \"v285\", \"h-150\" ] ],\n    [ \"bz1:2\", \"esp:3V3.2\", \"red\", [ \"v20\", \"h-40\" ] ],\n    [ \"bz1:1\", \"npn1:COLLECTOR\", \"purple\", [ \"v20\", \"h20\" ] ],\n\n    [ \"sw_ld2410:1\", \"esp:GND.1\", \"black\", [ \"v20\", \"h20\" ] ],\n    [ \"sw_ld2410:2\", \"esp:5\", \"violet\", [ \"v0\", \"h110\" ] ],\n    [ \"sw_ld2410:3\", \"esp:3V3.1\", \"red\", [ \"v-20\", \"h80\" ] ],\n\n    [ \"sw_fault:1\", \"esp:GND.1\", \"black\", [ \"v20\", \"h25\" ] ],\n    [ \"sw_fault:2\", \"esp:7\", \"pink\", [ \"v0\", \"h110\" ] ],\n    [ \"sw_fault:3\", \"esp:3V3.2\", \"red\", [ \"v-60\", \"h90\" ] ],\n\n    [ \"esp:10\", \"r_n1:1\", \"cyan\", [ \"h-40\", \"v30\" ] ],\n    [ \"r_n1:2\", \"led_n1:A\", \"cyan\", [ \"v0\" ] ],\n    [ \"led_n1:C\", \"esp:GND.1\", \"black\", [ \"v45\", \"h110\" ] ],\n\n    [ \"esp:11\", \"r_n2:1\", \"orange\", [ \"h-48\", \"v65\" ] ],\n    [ \"r_n2:2\", \"led_n2:A\", \"orange\", [ \"v0\" ] ],\n    [ \"led_n2:C\", \"esp:GND.1\", \"black\", [ \"v0\", \"h115\" ] ],\n\n    [ \"esp:12\", \"r_n3:1\", \"green\", [ \"h-56\", \"v100\" ] ],\n    [ \"r_n3:2\", \"led_n3:A\", \"green\", [ \"v0\" ] ],\n    [ \"led_n3:C\", \"esp:GND.1\", \"black\", [ \"v-40\", \"h120\" ] ]\n  ],\n  \"serialMonitor\": { \"display\": \"always\" }\n}";
+    const WOKWI_SKETCH_INO = "// OVERCLOCK 2027 - Model B Wokwi ESP32-S3 Hub Logic Bench\n// L2 Non-Opposing Geometry: N1 NW(0,5 @ -50d), N2 NE(5,5 @ -130d), N3 W-Mid(0,2.5 @ 0d), N4 N-Mid(2.5,5 @ -90d)\n// Exercises 30B HLK-LD2450 binary parse, 32B packed RadarNodePacket + CRC-16, [0.05..4.95m] geofence, & 4x4 Joseph EKF.\n// Digital Modeling Notes:\n//   - chip-npn-s8050 is the Wokwi custom model for the NPN S8050 low-side switch.\n//   - wokwi-relay-module is the Wokwi model for the 3.3V opto-relay module.\n//   - Wokwi uses 60ms tone() on wokwi-buzzer (mode=\"accurate\") for audio feedback with explicit noTone()+LOW shutoff;\n//     the hub firmware drives GPIO 6 HIGH/LOW for an active DC buzzer stage.\n// Controls on Wokwi Canvas:\n//   GPIO 5 Slide Switch -> N4 HLK-LD2410B Stationary-Presence Hold (HIGH = occupied)\n//   GPIO 7 Slide Switch -> Fault Injection: Occlude N2 (HIGH = N2 blocked, failover to N1+N3)\n#include <Arduino.h>\n#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\n#include <math.h>\n#include <string.h>\n\nconstexpr int SCREEN_WIDTH = 128;\nconstexpr int SCREEN_HEIGHT = 64;\n\nconstexpr int PIN_RELAY_ZONE = 4;  // Drives 3.3V Opto-Relay LED indicator\nconstexpr int PIN_LD2410_OUT = 5;  // N4 HLK-LD2410B Stationary-Presence Hold (3.3V)\nconstexpr int PIN_BUZZER     = 6;  // Alert buzzer (1k + NPN S8050 stage)\nconstexpr int PIN_FAULT_N2   = 7;  // Slide switch: N2 Occlusion Fault\nconstexpr int PIN_SDA        = 8;  // SSD1306 I2C SDA\nconstexpr int PIN_SCL        = 9;  // SSD1306 I2C SCL\nconstexpr int PIN_LED_N1     = 10; // TDMA Slot +4 ms indicator (Cyan)\nconstexpr int PIN_LED_N2     = 11; // TDMA Slot +14 ms indicator (Orange)\nconstexpr int PIN_LED_N3     = 12; // TDMA Slot +24 ms indicator (Green)\n\nAdafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);\n\nstruct __attribute__((packed)) RadarNodePacket {\n  uint8_t  proto_ver;\n  uint8_t  node_id;\n  uint8_t  target_count;\n  uint8_t  flags;\n  int16_t  x_mm[3];\n  int16_t  y_mm[3];\n  int16_t  speed_cms[3];\n  uint16_t sample_age_ms;\n  uint32_t seq;\n  uint16_t tx_ms;\n  uint16_t crc16;\n};\nstatic_assert(sizeof(RadarNodePacket) == 32, \"RadarNodePacket must be 32 bytes packed\");\n\nstruct RoomNodePose {\n  float x_m;\n  float y_m;\n  float boresight_rad;\n};\n\n// BEGIN_CANONICAL_CONFIG (auto-synced from config/mesh_config.json)\nconstexpr float CANON_ROOM_LEN_M = 5.00f;\nconstexpr float CANON_GEOFENCE_M = 0.05f;\nconstexpr uint32_t CANON_OCC_HOLD_OFF_MS = 2000;\nconstexpr float CANON_EKF_P0_POS = 0.2500f;\nconstexpr float CANON_EKF_P0_VEL = 0.5000f;\nconstexpr float CANON_EKF_Q_POS_RATE = 0.2000f;\nconstexpr float CANON_EKF_Q_VEL_RATE = 0.8000f;\nconstexpr float CANON_EKF_VEL_DAMP = 0.9400f;\nconstexpr float CANON_EKF_R_VAR = 0.0850f;\nconstexpr float CANON_EKF_SIGMA_R = 0.2400f;\nconstexpr float CANON_EKF_SIGMA_THETA = 0.083776f;\nconstexpr float CANON_EKF_CHI2_GATE = 9.2100f;\nconstexpr float CANON_EKF_MAX_JUMP = 1.3500f;\nconstexpr uint8_t CANON_CONFIRM_HITS = 2;\nconstexpr int CANON_MAX_TRACKS = 3;\nconstexpr RoomNodePose ROOM_CORNERS[4] = {\n  {0.00f, 5.00f, -0.872665f}, // N1 NW(0,5) -50d\n  {5.00f, 5.00f, -2.268928f}, // N2 NE(5,5) -130d\n  {0.00f, 2.50f, 0.000000f}, // N3 W-Mid(0,2.5) 0d\n  {2.50f, 5.00f, -1.570796f}, // N4 N-Mid(2.5,5) -90d\n};\n// END_CANONICAL_CONFIG\n\nuint16_t calcCrc16Ccitt(const uint8_t *data, size_t len) {\n  uint16_t crc = 0xFFFF;\n  for (size_t i = 0; i < len; i++) {\n    crc ^= (uint16_t)data[i] << 8;\n    for (int b = 0; b < 8; b++) {\n      crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);\n    }\n  }\n  return crc;\n}\n\n// Build genuine 30-byte HLK-LD2450 binary frame: AA FF 03 00 [3x 8B targets] 55 CC\nvoid encodeLD2450Frame(float x0_m, float y0_m, int16_t v0_cms, bool add_hallway_clutter, float x1_m, float y1_m, uint8_t *buf) {\n  memset(buf, 0, 30);\n  buf[0] = 0xAA; buf[1] = 0xFF; buf[2] = 0x03; buf[3] = 0x00;\n\n  auto putSigned15 = [&](int off, int16_t val) {\n    uint16_t mag = (uint16_t)min(32767, abs((int)val));\n    buf[off]     = (uint8_t)(mag & 0xFF);\n    buf[off + 1] = (uint8_t)(((mag >> 8) & 0x7F) | (val >= 0 ? 0x80 : 0x00));\n  };\n\n  auto putTarget = [&](int idx, float xm, float ym, int16_t vcms) {\n    int off = 4 + idx * 8;\n    putSigned15(off, (int16_t)lroundf(xm * 1000.0f));\n    putSigned15(off + 2, (int16_t)lroundf(ym * 1000.0f));\n    putSigned15(off + 4, vcms);\n    buf[off + 6] = 0x2C; buf[off + 7] = 0x01; // 300 mm dist_res\n  };\n\n  putTarget(0, x0_m, y0_m, v0_cms);\n  if (add_hallway_clutter) {\n    putTarget(1, x1_m, y1_m, 25);\n  }\n  buf[28] = 0x55; buf[29] = 0xCC;\n}\n\nbool parseLD2450Frame(const uint8_t *buf, float out_x_m[3], float out_y_m[3], int16_t out_v_cms[3], uint8_t &out_count) {\n  if (buf[0] != 0xAA || buf[1] != 0xFF || buf[2] != 0x03 || buf[3] != 0x00) return false;\n  if (buf[28] != 0x55 || buf[29] != 0xCC) return false;\n  out_count = 0;\n  for (int t = 0; t < 3; t++) {\n    int off = 4 + t * 8;\n    int16_t raw_x = (int16_t)(buf[off] | ((buf[off + 1] & 0x7F) << 8));\n    if ((buf[off + 1] & 0x80) == 0) raw_x = -raw_x;\n    int16_t raw_y = (int16_t)(buf[off + 2] | ((buf[off + 3] & 0x7F) << 8));\n    if ((buf[off + 3] & 0x80) == 0) raw_y = -raw_y;\n    int16_t raw_v = (int16_t)(buf[off + 4] | ((buf[off + 5] & 0x7F) << 8));\n    if ((buf[off + 5] & 0x80) == 0) raw_v = -raw_v;\n    uint16_t dist_res = (uint16_t)(buf[off + 6] | (buf[off + 7] << 8));\n    float xm = raw_x / 1000.0f;\n    float ym = raw_y / 1000.0f;\n    if (dist_res > 0 && ym > 0.1f && ym <= 6.0f) {\n      out_x_m[out_count] = xm;\n      out_y_m[out_count] = ym;\n      out_v_cms[out_count] = raw_v;\n      out_count++;\n    }\n  }\n  return true;\n}\n\nvoid transformRoomToLocal(int idx, float room_x, float room_y, float &x_loc, float &y_loc) {\n  const RoomNodePose &pose = ROOM_CORNERS[idx];\n  float dx = room_x - pose.x_m;\n  float dy = room_y - pose.y_m;\n  float c = cosf(pose.boresight_rad);\n  float s = sinf(pose.boresight_rad);\n  y_loc =  dx * c + dy * s;\n  x_loc =  dx * s - dy * c;\n}\n\nvoid transformLocalToRoom(int idx, float x_loc, float y_loc, float &room_x, float &room_y) {\n  const RoomNodePose &pose = ROOM_CORNERS[idx];\n  float c = cosf(pose.boresight_rad);\n  float s = sinf(pose.boresight_rad);\n  room_x = pose.x_m + y_loc * c + x_loc * s;\n  room_y = pose.y_m + y_loc * s - x_loc * c;\n}\n\nbool isInsideRoomGeofence(float rx, float ry) {\n  return (rx >= CANON_GEOFENCE_M && rx <= (CANON_ROOM_LEN_M - CANON_GEOFENCE_M) &&\n          ry >= CANON_GEOFENCE_M && ry <= (CANON_ROOM_LEN_M - CANON_GEOFENCE_M));\n}\n\nvoid computePolarCartesianR(int idx, float rx, float ry, float R_out[2][2]) {\n  const RoomNodePose &pose = ROOM_CORNERS[idx];\n  float dx = rx - pose.x_m;\n  float dy = ry - pose.y_m;\n  float r = fmaxf(0.20f, hypotf(dx, dy));\n  float th = atan2f(dy, dx);\n  float ca = cosf(th), sa = sinf(th);\n  float vr = CANON_EKF_SIGMA_R * CANON_EKF_SIGMA_R;\n  float vt = (r * CANON_EKF_SIGMA_THETA) * (r * CANON_EKF_SIGMA_THETA);\n  R_out[0][0] = vr * ca * ca + vt * sa * sa;\n  R_out[0][1] = (vr - vt) * ca * sa;\n  R_out[1][0] = R_out[0][1];\n  R_out[1][1] = vr * sa * sa + vt * ca * ca;\n}\n\nstruct Ekf2DState {\n  float x[4] = {2.5f, 2.5f, 0.0f, 0.0f};\n  float P[4][4] = {\n    {CANON_EKF_P0_POS, 0, 0, 0},\n    {0, CANON_EKF_P0_POS, 0, 0},\n    {0, 0, CANON_EKF_P0_VEL, 0},\n    {0, 0, 0, CANON_EKF_P0_VEL}\n  };\n  uint8_t hits = 0;\n  uint8_t missed = 0;\n\n  bool confirmed() const { return hits >= CANON_CONFIRM_HITS && missed <= 15; }\n\n  void predict(float dt) {\n    if (dt < 0.001f) dt = 0.001f;\n    if (dt > 0.500f) dt = 0.500f;\n    float d = powf(CANON_EKF_VEL_DAMP, dt / 0.1f);\n    float F[4][4] = {\n      {1.0f, 0.0f, dt,   0.0f},\n      {0.0f, 1.0f, 0.0f, dt  },\n      {0.0f, 0.0f, d,    0.0f},\n      {0.0f, 0.0f, 0.0f, d   }\n    };\n    x[0] = constrain(x[0] + x[2] * dt, CANON_GEOFENCE_M, CANON_ROOM_LEN_M - CANON_GEOFENCE_M);\n    x[1] = constrain(x[1] + x[3] * dt, CANON_GEOFENCE_M, CANON_ROOM_LEN_M - CANON_GEOFENCE_M);\n    x[2] *= d;\n    x[3] *= d;\n\n    float FP[4][4] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int j = 0; j < 4; j++)\n        for (int k = 0; k < 4; k++) FP[i][j] += F[i][k] * P[k][j];\n\n    float q_diag[4] = {CANON_EKF_Q_POS_RATE * dt, CANON_EKF_Q_POS_RATE * dt,\n                       CANON_EKF_Q_VEL_RATE * dt, CANON_EKF_Q_VEL_RATE * dt};\n    float P_new[4][4] = {{0}};\n    for (int i = 0; i < 4; i++) {\n      for (int j = 0; j < 4; j++) {\n        float s = 0.0f;\n        for (int k = 0; k < 4; k++) s += FP[i][k] * F[j][k];\n        if (i == j) s += q_diag[i];\n        P_new[i][j] = s;\n      }\n    }\n    for (int i = 0; i < 4; i++) {\n      for (int j = i; j < 4; j++) {\n        float sym = 0.5f * (P_new[i][j] + P_new[j][i]);\n        P[i][j] = sym; P[j][i] = sym;\n      }\n    }\n    if (missed < 250) missed++;\n  }\n\n  bool updateCov(float meas_x, float meas_y, const float R[2][2], float sample_age_s = 0.02f) {\n    if (!isInsideRoomGeofence(meas_x, meas_y)) return false;\n    float tau = constrain(sample_age_s, 0.0f, 0.5f);\n    float H[2][4] = {{1.0f, 0.0f, -tau, 0.0f}, {0.0f, 1.0f, 0.0f, -tau}};\n    float inn[2] = {meas_x - (x[0] - tau * x[2]), meas_y - (x[1] - tau * x[3])};\n\n    float PHt[4][2] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int c = 0; c < 2; c++)\n        PHt[i][c] = P[i][0] * H[c][0] + P[i][1] * H[c][1] + P[i][2] * H[c][2] + P[i][3] * H[c][3];\n\n    float S[2][2] = {{0}};\n    for (int r = 0; r < 2; r++)\n      for (int c = 0; c < 2; c++)\n        S[r][c] = H[r][0] * PHt[0][c] + H[r][1] * PHt[1][c] + H[r][2] * PHt[2][c] + H[r][3] * PHt[3][c] + R[r][c];\n\n    float det = S[0][0] * S[1][1] - S[0][1] * S[1][0];\n    if (det <= 1e-9f) return false;\n    float inv_det = 1.0f / det;\n    float S_inv[2][2] = {{S[1][1] * inv_det, -S[0][1] * inv_det}, {-S[1][0] * inv_det, S[0][0] * inv_det}};\n    float maha = inn[0] * (S_inv[0][0] * inn[0] + S_inv[0][1] * inn[1]) + inn[1] * (S_inv[1][0] * inn[0] + S_inv[1][1] * inn[1]);\n    if (maha > CANON_EKF_CHI2_GATE || hypotf(inn[0], inn[1]) > CANON_EKF_MAX_JUMP) return false;\n\n    float K[4][2] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int c = 0; c < 2; c++)\n        K[i][c] = PHt[i][0] * S_inv[0][c] + PHt[i][1] * S_inv[1][c];\n\n    for (int i = 0; i < 4; i++) x[i] += K[i][0] * inn[0] + K[i][1] * inn[1];\n    x[0] = constrain(x[0], CANON_GEOFENCE_M, CANON_ROOM_LEN_M - CANON_GEOFENCE_M);\n    x[1] = constrain(x[1], CANON_GEOFENCE_M, CANON_ROOM_LEN_M - CANON_GEOFENCE_M);\n\n    float A[4][4] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int j = 0; j < 4; j++)\n        A[i][j] = (i == j ? 1.0f : 0.0f) - (K[i][0] * H[0][j] + K[i][1] * H[1][j]);\n    float AP[4][4] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int j = 0; j < 4; j++)\n        for (int k = 0; k < 4; k++) AP[i][j] += A[i][k] * P[k][j];\n    float KR[4][2] = {{0}};\n    for (int i = 0; i < 4; i++)\n      for (int c = 0; c < 2; c++)\n        KR[i][c] = K[i][0] * R[0][c] + K[i][1] * R[1][c];\n    float P_new[4][4] = {{0}};\n    for (int i = 0; i < 4; i++) {\n      for (int j = 0; j < 4; j++) {\n        float s = 0.0f;\n        for (int k = 0; k < 4; k++) s += AP[i][k] * A[j][k];\n        s += KR[i][0] * K[j][0] + KR[i][1] * K[j][1];\n        P_new[i][j] = s;\n      }\n    }\n    for (int i = 0; i < 4; i++) {\n      for (int j = i; j < 4; j++) {\n        float sym = 0.5f * (P_new[i][j] + P_new[j][i]);\n        P[i][j] = sym; P[j][i] = sym;\n      }\n    }\n    missed = 0;\n    if (hits < 250) hits++;\n    return true;\n  }\n\n  bool update(float meas_x, float meas_y, float r_var = CANON_EKF_R_VAR, float sample_age_s = 0.02f) {\n    const float R[2][2] = {{r_var, 0.0f}, {0.0f, r_var}};\n    return updateCov(meas_x, meas_y, R, sample_age_s);\n  }\n} ekf;\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(PIN_RELAY_ZONE, OUTPUT);\n  pinMode(PIN_LD2410_OUT, INPUT);\n  pinMode(PIN_BUZZER, OUTPUT);\n  pinMode(PIN_FAULT_N2, INPUT);\n  pinMode(PIN_LED_N1, OUTPUT);\n  pinMode(PIN_LED_N2, OUTPUT);\n  pinMode(PIN_LED_N3, OUTPUT);\n\n  Wire.begin(PIN_SDA, PIN_SCL);\n  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {\n    Serial.println(\"SSD1306 allocation failed\");\n  }\n  display.clearDisplay();\n  display.setTextColor(SSD1306_WHITE);\n  display.setTextSize(1);\n\n  Serial.println(\"OVERCLOCK 2027 L2 Hub Sim Bench (32B CRC16)\");\n  Serial.println(\"t_s,true_x,true_y,ekf_x,ekf_y,err_m,n4_hold,n2_occluded,hall_masked\");\n}\n\nvoid loop() {\n  static unsigned long last_tick = 0;\n  static float sq_err_sum = 0.0f;\n  static uint32_t sample_n = 0;\n  static uint32_t hall_masked_total = 0;\n  static bool occupied = false;\n  static unsigned long last_presence_ms = 0;\n  static unsigned long buzzer_off_ms = 0;\n  unsigned long now = millis();\n  if (buzzer_off_ms != 0 && (long)(now - buzzer_off_ms) >= 0) {\n    noTone(PIN_BUZZER);\n    pinMode(PIN_BUZZER, OUTPUT);\n    digitalWrite(PIN_BUZZER, LOW);\n    buzzer_off_ms = 0;\n  }\n  if (now - last_tick < 100) return; // 10 Hz TDMA Fusion\n  float dt = (last_tick == 0) ? 0.1f : (now - last_tick) / 1000.0f;\n  last_tick = now;\n\n  float t = now / 1000.0f;\n  float true_x = 2.5f + 1.55f * sinf(0.42f * t);\n  float true_y = 2.5f + 1.25f * sinf(0.84f * t);\n  float vx_true = 1.55f * 0.42f * cosf(0.42f * t);\n  float vy_true = 1.25f * 0.84f * cosf(0.84f * t);\n  float hall_x = 2.5f + 1.40f * cosf(0.55f * t);\n  float hall_y = 5.30f;\n\n  bool n4_static_hold = (digitalRead(PIN_LD2410_OUT) == HIGH);\n  bool n2_occluded    = (digitalRead(PIN_FAULT_N2) == HIGH);\n\n  ekf.predict(dt);\n\n  int active_nodes = 0;\n  int led_pins[3] = {PIN_LED_N1, PIN_LED_N2, PIN_LED_N3};\n\n  for (int i = 0; i < 3; i++) {\n    if (i == 1 && n2_occluded) {\n      digitalWrite(led_pins[i], LOW);\n      continue;\n    }\n    float xl_true = 0.0f, yl_true = 0.0f, xh_loc = 0.0f, yh_loc = 0.0f;\n    transformRoomToLocal(i, true_x, true_y, xl_true, yl_true);\n    transformRoomToLocal(i, hall_x, hall_y, xh_loc, yh_loc);\n    if (yl_true <= 0.25f || yl_true > 6.0f) {\n      digitalWrite(led_pins[i], LOW);\n      continue;\n    }\n\n    float dx_r = true_x - ROOM_CORNERS[i].x_m;\n    float dy_r = true_y - ROOM_CORNERS[i].y_m;\n    float r_true = fmaxf(0.2f, hypotf(dx_r, dy_r));\n    int16_t v_rad_cms = (int16_t)lroundf(((vx_true * dx_r + vy_true * dy_r) / r_true) * 100.0f);\n\n    float noise_x = ((long)random(-140, 141)) / 1000.0f;\n    float noise_y = ((long)random(-140, 141)) / 1000.0f;\n\n    uint8_t frame[30];\n    encodeLD2450Frame(xl_true + noise_x, yl_true + noise_y, v_rad_cms, (i == 0), xh_loc, yh_loc, frame);\n\n    float px[3], py[3];\n    int16_t pv[3];\n    uint8_t cnt = 0;\n    if (parseLD2450Frame(frame, px, py, pv, cnt) && cnt > 0) {\n      RadarNodePacket pkt{};\n      pkt.proto_ver = 2;\n      pkt.node_id = (uint8_t)(i + 1);\n      pkt.target_count = cnt;\n      pkt.flags = 0x03;\n      pkt.sample_age_ms = 12 + i * 4;\n      pkt.seq = sample_n + 1;\n      pkt.tx_ms = (uint16_t)((now + 4 + i * 10) & 0xFFFF);\n\n      for (uint8_t k = 0; k < cnt; k++) {\n        pkt.x_mm[k] = (int16_t)lroundf(px[k] * 1000.0f);\n        pkt.y_mm[k] = (int16_t)lroundf(py[k] * 1000.0f);\n        pkt.speed_cms[k] = pv[k];\n      }\n      pkt.crc16 = calcCrc16Ccitt((const uint8_t *)&pkt, sizeof(RadarNodePacket) - 2);\n      if (pkt.crc16 == calcCrc16Ccitt((const uint8_t *)&pkt, sizeof(RadarNodePacket) - 2)) {\n        for (uint8_t k = 0; k < cnt; k++) {\n          float rx = 0.0f, ry = 0.0f;\n          transformLocalToRoom(i, pkt.x_mm[k] / 1000.0f, pkt.y_mm[k] / 1000.0f, rx, ry);\n          if (!isInsideRoomGeofence(rx, ry)) {\n            hall_masked_total++;\n            continue;\n          }\n          float R_xy[2][2];\n          computePolarCartesianR(i, rx, ry, R_xy);\n          ekf.updateCov(rx, ry, R_xy, pkt.sample_age_ms / 1000.0f);\n        }\n      }\n      active_nodes++;\n      digitalWrite(led_pins[i], (sample_n % 2 == 0) ? HIGH : LOW);\n    }\n  }\n\n  float err = hypotf(ekf.x[0] - true_x, ekf.x[1] - true_y);\n  sq_err_sum += err * err;\n  sample_n++;\n  float rmse = sqrtf(sq_err_sum / (float)sample_n);\n\n  static bool prev_occupied = false;\n  static bool prev_n2_fault = false;\n  if (ekf.confirmed() || n4_static_hold) {\n    occupied = true;\n    last_presence_ms = now;\n  } else if (occupied && (now - last_presence_ms) >= CANON_OCC_HOLD_OFF_MS) {\n    occupied = false;\n  }\n  digitalWrite(PIN_RELAY_ZONE, occupied ? HIGH : LOW);\n\n  if ((!prev_occupied && occupied) || (!prev_n2_fault && n2_occluded)) {\n    tone(PIN_BUZZER, n2_occluded ? 1600 : 2200);\n    buzzer_off_ms = now + 60;\n  }\n  prev_occupied = occupied;\n  prev_n2_fault = n2_occluded;\n\n  Serial.printf(\"%.1f,%.2f,%.2f,%.2f,%.2f,%.3f,%d,%d,%lu\\n\",\n                t, true_x, true_y, ekf.x[0], ekf.x[1], err,\n                n4_static_hold ? 1 : 0, n2_occluded ? 1 : 0,\n                (unsigned long)hall_masked_total);\n\n  display.clearDisplay();\n  display.drawRect(2, 2, 60, 60, SSD1306_WHITE);\n  display.fillRect(2, 2, 4, 4, SSD1306_WHITE);\n  if (!n2_occluded) display.fillRect(58, 2, 4, 4, SSD1306_WHITE);\n  display.fillRect(2, 30, 4, 4, SSD1306_WHITE);\n  display.drawRect(30, 2, 4, 4, SSD1306_WHITE);\n\n  int px_gt = 2 + constrain((int)(true_x / CANON_ROOM_LEN_M * 60.0f), 2, 58);\n  int py_gt = 62 - constrain((int)(true_y / CANON_ROOM_LEN_M * 60.0f), 2, 58);\n  display.drawCircle(px_gt, py_gt, 4, SSD1306_WHITE);\n\n  int px_ekf = 2 + constrain((int)(ekf.x[0] / CANON_ROOM_LEN_M * 60.0f), 2, 58);\n  int py_ekf = 62 - constrain((int)(ekf.x[1] / CANON_ROOM_LEN_M * 60.0f), 2, 58);\n  display.fillCircle(px_ekf, py_ekf, 2, SSD1306_WHITE);\n\n  display.setCursor(66, 2);\n  display.print(\"OC27 L2\");\n  display.setCursor(66, 14);\n  display.printf(\"X:%.2fm\", ekf.x[0]);\n  display.setCursor(66, 25);\n  display.printf(\"Y:%.2fm\", ekf.x[1]);\n  display.setCursor(66, 36);\n  display.printf(\"RMSE:%.2f\", rmse);\n  display.setCursor(66, 47);\n  display.print(n4_static_hold ? \"HOLD:ON \" : \"HOLD:OFF\");\n  display.setCursor(66, 56);\n  display.printf(\"ND:%d %s\", active_nodes, n2_occluded ? \"FLT\" : \"OK\");\n  display.display();\n}";
+    const WOKWI_NPN_JSON = "{\n  \"name\": \"NPN S8050 Transistor\",\n  \"author\": \"Team XERO\",\n  \"pins\": [\"BASE\", \"COLLECTOR\", \"EMITTER\"]\n}";
+    const WOKWI_NPN_C = "// Wokwi custom chip model for NPN S8050 low-side buzzer driver stage\n// Wiring: GPIO 6 -> 1k ohm -> BASE | EMITTER -> GND | 3V3 -> Buzzer(+) -> Buzzer(-) -> COLLECTOR\n#include \"wokwi-api.h\"\n#include <stdlib.h>\n\ntypedef struct {\n  pin_t pin_base;\n  pin_t pin_collector;\n  pin_t pin_emitter;\n} chip_state_t;\n\nstatic void on_base_change(void *user_data, pin_t pin, uint32_t value) {\n  (void)pin;\n  chip_state_t *chip = (chip_state_t *)user_data;\n  // Low-side NPN switch: BASE HIGH sinks COLLECTOR to EMITTER (LOW), energizing buzzer;\n  // BASE LOW releases COLLECTOR HIGH (matching 3V3 buzzer supply -> 0V across buzzer).\n  pin_write(chip->pin_collector, value ? LOW : HIGH);\n}\n\nvoid chip_init(void) {\n  chip_state_t *chip = (chip_state_t *)malloc(sizeof(chip_state_t));\n  chip->pin_base = pin_init(\"BASE\", INPUT);\n  chip->pin_collector = pin_init(\"COLLECTOR\", OUTPUT_HIGH);\n  chip->pin_emitter = pin_init(\"EMITTER\", INPUT);\n\n  const pin_watch_config_t watch_cfg = {\n    .edge = BOTH,\n    .pin_change = on_base_change,\n    .user_data = chip,\n  };\n  pin_watch(chip->pin_base, &watch_cfg);\n}";
+    // END_WOKWI_EMBED
+
+    window.addEventListener('resize', resizeCanvases);
+    window.onload = function () {
+      renderWinningBom();
+      resetSimulation();
+      resizeCanvases();
+      setupCanvasInteraction();
+      selectCircuitStation('all');
+      const dPre = document.getElementById('wokwi-diagram-pre');
+      const sPre = document.getElementById('wokwi-bench-pre');
+      const nPre = document.getElementById('wokwi-npn-pre');
+      if (dPre) dPre.textContent = WOKWI_DIAGRAM_JSON;
+      if (sPre) sPre.textContent = WOKWI_SKETCH_INO;
+      if (nPre) nPre.textContent = `// === npn-s8050.chip.json ===\n${WOKWI_NPN_JSON}\n\n// === npn-s8050.chip.c ===\n${WOKWI_NPN_C}`;
+      // Pre-populate 20 steps so charts look rich immediately on load
+      for (let i = 0; i < 20; i++) stepPhysics(0.1);
+      updateDomTelemetry();
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
